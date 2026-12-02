@@ -1,0 +1,12 @@
+# CoreIOT device name per node_id. Tech Spec v2, section 6.
+# The receiver stores the MAC address for the same node_id.
+
+nodes:
+  - node_id: 1
+    device_name: fridge-1
+    unit: Refrigerator
+    temp_max: 5.0
+  - node_id: 2
+    device_name: freezer-1
+    unit: Freezer
+    temp_max: -15.0
