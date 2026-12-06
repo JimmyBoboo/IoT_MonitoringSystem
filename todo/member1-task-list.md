@@ -2,6 +2,34 @@
 
 Based on Tech Spec v2.1 (`/mnt/project-files/specs/TechSpec_v2.1.pdf`, identical to v2) and the repo `JimmyBoboo/IoT_MonitoringSystem` as of 2 December 2026 (commit `32e7349`). Companion list for Member 2: `member2-oppgaveliste.md`.
 
+## Progress update (6 December 2026)
+
+Code for every Member A item below is written and tested on the PC (`firmware/test_host/run_tests.sh`: 20 scenarios, 215 checks; `coreiot/rulechain/test_rulechain.js`: 128 checks). Still to do needs the boards, CoreIOT or the other member.
+
+| # | Item | Status |
+| --- | --- | --- |
+| 1 | Board check | Generic `node`/`receiver` envs build out of the box; `*_yolo` envs need `boards/yolo_uno.json` from the Lab template. **Run `pio run` once on your PC.** |
+| 2 | FR1 `sensor.cpp` | Done (non-blocking DHT20 with CRC, reed IRQ + 50 ms debounce) |
+| 3 | Direct-to-CoreIOT test node | Done as `tools/coreiot_device_sim.py` (Lab 1 style). **Run it against a `fridge-test` device** |
+| 4–5 | T12 first alarm, T13 notification | Done: `coreiot/rulechain/` + `docs/coreiot/rulechain-and-alerts.md`. **Import on CoreIOT, create Telegram bot** |
+| 6 | Rollback enabled? | Firmware prints `rollback: bootloader/software` at boot and works either way. **Note the value** |
+| 7 | T15 question | **Send it** (joint) |
+| 8 | `wifi_link.cpp` | Done (AP+STA, fixed channel/BSSID, 10 s AP fallback, wrong-channel guard) |
+| 9 | T06 `espnow_link.cpp` | Done (PMK/LMK, 3 retries) |
+| 10 | Downlink on the node | Done (`set_config`, `silence_alarm`, `start_ota`, `ping`, acks, duplicate `cmd_seq`) |
+| 11 | Receiver `main.cpp` | Done (allow-list, RSSI, JSON both ways, `cmd_status`, stats). **Fill in MACs** |
+| 12 | T14 first OTA test | Code done + `docs/coreiot/ota-guide.md`. **Run it on one node today** |
+| 13 | End to end with Member 2 | Waiting for the gateway |
+| 14 | 24-hour run | **Start tonight** with `tools/serial_logger.py` if the gateway is not ready |
+| 15–18 | T12 sync, DoorOpen, AnomalyDetected, NodeOffline | Done in the rule chain |
+| 19 | OTA through the gateway | Node side done; contract for Member 2 in `docs/message-format.md` |
+| 20 | FR12 local LED/buzzer | Done (silence by command or short BOOT press) |
+| 21 | Config report | Done; `node_api.h` gives Member 2 the getters and `node_request_temp_max()` |
+| 22–27 | TC2, TC3, TC4, TC8, TC9, clips | Procedures and result tables in `docs/tests/member-a-tests.md`; TC2 tool in `tools/`; shot list in `docs/demo/shot-list.md` |
+| 28–31 | Report | Drafts in `docs/report/` (chapter 2, chapter 5, own parts of 3–4, self-assessment) |
+
+All three "Things to agree with Member 2" are answered in `docs/message-format.md` (Extensions). Member 2 should review that section.
+
 ## What the spec assigns to Member A (section 11)
 
 | Area | Tasks |

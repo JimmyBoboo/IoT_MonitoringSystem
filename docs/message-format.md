@@ -88,3 +88,59 @@ Command names: `set_config`, `silence_alarm`, `start_ota`, `ping`.
 | CoreIOT to gateway | `v1/gateway/rpc` | Commands for a node (silence alarm) |
 
 A node is marked offline after 3 missed intervals (90 s). The gateway then publishes `v1/gateway/disconnect`.
+
+## Extensions (Member A, 6 December 2026, for Member B to review)
+
+The frozen section above defines only the telemetry line and the command line. The receiver firmware now also prints the lines below. The gateway must **ignore lines whose `type` it does not handle**, and lines without `node_id`.
+
+The binary structs are unchanged: 20 and 12 bytes. Both firmware projects now include one shared copy at `firmware/common/include/protocol.h`.
+
+### Receiver to gateway
+
+| `type` | Example | Meaning |
+| --- | --- | --- |
+| `telemetry` | as above | Periodic reading. While over the threshold, door open, or local alarm on, it comes every 5 s instead of 30 s |
+| `door_event` | same keys as `telemetry` | Sent at once on every debounced door change. Treat it like telemetry |
+| `ack` | `{"node_id":1,"type":"ack","cmd_seq":77,"ok":true,"temp_max":5.0,"fw_build":3,"rssi":-58}` | The node handled command `cmd_seq`. `ok:false` = refused (out of range, unknown command; status bit 7). `temp_max` is the value now in use |
+| `config_report` | `{"node_id":1,"type":"config_report","temp_max":4.0,"local_request":true,"seq":1050,"fw_build":3,"rssi":-58}` | `temp_max` was changed **locally** (node web page or console) and CoreIOT has not confirmed it yet. Publish it as client attribute `temp_max_req` only when `local_request` is true. The node repeats it every 5 s for a minute, then every 30 s, until a `set_config` arrives |
+| `cmd_status` | `{"type":"cmd_status","node_id":1,"cmd_seq":77,"delivered":true,"attempts":1}` | Radio-level result of sending a command line. `delivered:false` after 4 attempts. A parse error has `"error"` |
+| `receiver` | `{"type":"receiver","event":"boot","mac":"…","channel":6}`, `"event":"stats"`, `"warning"`, `"unknown_sender"` | Diagnostics. Log them, do not publish |
+
+When the DHT20 fails, `sensor_ok` is `false` and `temperature` and `humidity` are **`null`** (not 0.0). The gateway should skip null values when publishing telemetry.
+
+### Gateway to receiver: `set_config` with partial fields
+
+Any of `temp_max`, `temp_delay_s`, `door_max_s` may be left out (or `null`); the node then keeps its current value. Ranges: `temp_max` −30.0 to 15.0 °C, the two delays 5 to 3600 s. An out-of-range line is refused by the receiver (`cmd_status` with `"error":"out_of_range"`). If one still reaches the node, the node acks it with `"ok":false` and changes nothing.
+
+### Rules that keep the threshold sync from looping
+
+1. CoreIOT shared `temp_max` changes → gateway sends `set_config` → node applies → **ack only**.
+2. Local change on the node → node stores it as **pending** (flash, survives a reboot, status bit 3) and sends `config_report` with `local_request:true` → gateway publishes client attribute `temp_max_req` → RuleChain saves shared `temp_max` **every time**, also when unchanged → CoreIOT pushes it → gateway sends `set_config` → the node clears pending and only acks.
+3. The node never sends a `config_report` in answer to `set_config`, so step 2 ends after one round, even with repeated reports. Whatever `set_config` carries wins: CoreIOT is the source of truth.
+
+### Status bits (byte `status`)
+
+| Bit | Meaning |
+| --- | --- |
+| 0 | `sensor_ok` |
+| 1 | STA WiFi up |
+| 2 | local alarm (LED/buzzer) on |
+| 3 | local threshold change pending CoreIOT confirmation |
+| 4–6 | reserved |
+| 7 | only in an ack: command refused (`ok:false`) |
+
+### Buffered data and liveness (gateway → CoreIOT)
+
+- Readings replayed from the SQLite buffer after an outage keep their original `ts` and carry `"backfill": true`. RuleChain stores them but does not use them for alarms or breach timers.
+- After 90 s without data the gateway publishes `{"node_online": false}` for that node, and `{"node_online": true}` when it is heard again. RuleChain raises and clears `NodeOffline` from these, so TC9 does not depend on CoreIOT's own inactivity check (which is also wired, as a backup).
+
+### Commands and acks
+
+- Wait for `{"type":"ack","cmd_seq":N}`, at most 2 s. Then resend **the same `cmd_seq`** once. The node recognises a repeated `cmd_seq` and acks again without running the command twice (important for `start_ota`).
+- `ping` is acked and does nothing else, so the gateway can use it as a liveness probe.
+
+### Gateway and CoreIOT
+
+- `v1/gateway/connect` must carry the profile: `{"device":"fridge-1","type":"cold-unit"}`. The rule chain (T12) and the OTA package (T14) are attached to the profile `cold-unit`.
+- After `v1/gateway/disconnect`, CoreIOT stops routing attributes and RPC for that device. Send `connect` again as soon as the node is heard.
+- **OTA notice:** CoreIOT pushes `fw_title`, `fw_version`, `fw_size`, `fw_checksum`, `fw_checksum_algorithm` as shared attributes. If `fw_title` is `cold-unit-node` and `fw_version` differs from the node's `fw_build`, send `{"node_id":N,"cmd":"start_ota","cmd_seq":M}`. The node downloads with its own token and posts `fw_state` telemetry straight to CoreIOT, so the gateway does not relay `fw_state`.
