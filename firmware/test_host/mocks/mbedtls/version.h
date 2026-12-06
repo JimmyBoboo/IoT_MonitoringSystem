@@ -1,0 +1,4 @@
+#pragma once
+#ifndef MBEDTLS_VERSION_NUMBER
+#define MBEDTLS_VERSION_NUMBER 0x03040000
+#endif
