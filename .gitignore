@@ -18,3 +18,9 @@ __pycache__/
 *.db
 
 .DS_Store
+
+firmware/test_host/build/
+coreiot/**/*.local.json
+logs/
+tc2_results.csv
+!firmware/test_host/config/secrets.h
