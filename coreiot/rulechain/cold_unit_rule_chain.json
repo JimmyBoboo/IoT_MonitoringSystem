@@ -1,0 +1,756 @@
+{
+  "ruleChain": {
+    "name": "Cold Unit",
+    "type": "CORE",
+    "firstRuleNodeId": null,
+    "root": false,
+    "debugMode": false,
+    "configuration": null,
+    "additionalInfo": {
+      "description": "Cold storage: thresholds, door, AI, offline, Telegram (T12, T13)"
+    }
+  },
+  "metadata": {
+    "firstNodeIndex": 0,
+    "nodes": [
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 50,
+          "layoutY": 400
+        },
+        "type": "org.thingsboard.rule.engine.filter.TbMsgTypeSwitchNode",
+        "name": "Message type",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "version": 0
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 300,
+          "layoutY": 150
+        },
+        "type": "org.thingsboard.rule.engine.telemetry.TbMsgTimeseriesNode",
+        "name": "Save telemetry",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "defaultTTL": 0,
+          "skipLatestPersistence": false,
+          "useServerTs": false
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 300,
+          "layoutY": 750
+        },
+        "type": "org.thingsboard.rule.engine.telemetry.TbMsgAttributesNode",
+        "name": "Save client attributes",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scope": "CLIENT_SCOPE",
+          "notifyDevice": false,
+          "sendAttributesUpdatedNotification": false,
+          "updateAttributesOnlyOnValueChange": true
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 300,
+          "layoutY": 350
+        },
+        "type": "org.thingsboard.rule.engine.metadata.TbGetAttributesNode",
+        "name": "Get thresholds",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "tellFailureIfAbsent": false,
+          "fetchTo": "METADATA",
+          "clientAttributeNames": [],
+          "sharedAttributeNames": [
+            "temp_max",
+            "temp_delay_s",
+            "door_max_s"
+          ],
+          "serverAttributeNames": [
+            "breach_since",
+            "door_since"
+          ],
+          "latestTsKeyNames": [],
+          "getLatestValueWithTs": false
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 600,
+          "layoutY": 200
+        },
+        "type": "org.thingsboard.rule.engine.filter.TbJsSwitchNode",
+        "name": "Evaluate temperature",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "tbelScript": "// Switch: evaluate temperature against temp_max with the temp_delay_s window.\n// Metadata comes from the \"Get thresholds\" node: shared_* and ss_* (server scope) keys.\n// Relations: \"Breach started\", \"Alarm\", \"Back to normal\", \"Normal\".\n// Buffered readings replayed by the gateway after an outage carry backfill:true. They are\n// stored as history but must not raise live alarms or move the breach timers.\nif (msg.backfill == true || metadata.backfill == \"true\") {\n    return [];\n}\nif (msg.temperature == null) {\n    return [];\n}\nif (msg.sensor_ok != null && msg.sensor_ok == false) {\n    return [];\n}\nvar tmax = 5.0;\nif (metadata.deviceName == \"freezer-1\") {\n    tmax = -15.0;\n}\nif (metadata.shared_temp_max != null) {\n    tmax = parseDouble(metadata.shared_temp_max);\n}\nvar delay = 15.0;\nif (metadata.shared_temp_delay_s != null) {\n    delay = parseDouble(metadata.shared_temp_delay_s);\n}\nvar since = 0.0;\nif (metadata.ss_breach_since != null) {\n    since = parseDouble(metadata.ss_breach_since);\n}\nvar now = parseDouble(metadata.ts);\nif (since > 0 && now < since) {\n    return [];  // older than the running breach: arrived out of order\n}\nvar t = parseDouble(\"\" + msg.temperature);\nif (t > tmax) {\n    if (since <= 0) {\n        return [\"Breach started\"];\n    }\n    if (now - since >= delay * 1000.0) {\n        return [\"Alarm\"];\n    }\n    return [];\n}\nif (since > 0) {\n    return [\"Back to normal\"];\n}\nreturn [\"Normal\"];\n",
+          "jsScript": "// Switch: evaluate temperature against temp_max with the temp_delay_s window.\n// Relations: \"Breach started\", \"Alarm\", \"Back to normal\", \"Normal\".\n// Buffered readings replayed by the gateway carry backfill:true: history only, no alarms.\nif (msg.backfill === true || metadata.backfill === \"true\") {\n    return [];\n}\nif (msg.temperature === null || msg.temperature === undefined) {\n    return [];\n}\nif (msg.sensor_ok === false) {\n    return [];\n}\nvar tmax = metadata.deviceName === \"freezer-1\" ? -15.0 : 5.0;\nif (metadata.shared_temp_max) {\n    tmax = parseFloat(metadata.shared_temp_max);\n}\nvar delay = metadata.shared_temp_delay_s ? parseFloat(metadata.shared_temp_delay_s) : 15.0;\nvar since = metadata.ss_breach_since ? parseFloat(metadata.ss_breach_since) : 0;\nvar now = parseFloat(metadata.ts);\nif (since > 0 && now < since) {\n    return [];  // older than the running breach: arrived out of order\n}\nvar t = parseFloat(msg.temperature);\nif (t > tmax) {\n    if (since <= 0) {\n        return [\"Breach started\"];\n    }\n    if (now - since >= delay * 1000) {\n        return [\"Alarm\"];\n    }\n    return [];\n}\nif (since > 0) {\n    return [\"Back to normal\"];\n}\nreturn [\"Normal\"];\n"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 900,
+          "layoutY": 50
+        },
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Set breach_since",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "tbelScript": "// Transform: remember when the breach started, as server attribute breach_since (ms).\nvar out = {\"breach_since\": parseDouble(metadata.ts)};\nreturn {msg: out, metadata: metadata, msgType: \"POST_ATTRIBUTES_REQUEST\"};\n",
+          "jsScript": "// Transform: remember when the breach started, as server attribute breach_since (ms).\nvar out = {\"breach_since\": parseFloat(metadata.ts)};\nreturn {msg: out, metadata: metadata, msgType: \"POST_ATTRIBUTES_REQUEST\"};\n"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 900,
+          "layoutY": 150
+        },
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Reset breach_since",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "tbelScript": "// Transform: the breach is over, reset server attribute breach_since to 0.\nvar out = {\"breach_since\": 0};\nreturn {msg: out, metadata: metadata, msgType: \"POST_ATTRIBUTES_REQUEST\"};\n",
+          "jsScript": "// Transform: the breach is over, reset server attribute breach_since to 0.\nvar out = {\"breach_since\": 0};\nreturn {msg: out, metadata: metadata, msgType: \"POST_ATTRIBUTES_REQUEST\"};\n"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 900,
+          "layoutY": 250
+        },
+        "type": "org.thingsboard.rule.engine.action.TbCreateAlarmNode",
+        "name": "Create HighTemperature",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "alarmDetailsBuildTbel": "// Alarm details for HighTemperature. Same defaults as temp_switch when an attribute is missing.\nvar details = {};\ndetails.temperature = msg.temperature;\ndetails.temp_max = metadata.shared_temp_max;\nif (details.temp_max == null) {\n    details.temp_max = 5.0;\n    if (metadata.deviceName == \"freezer-1\") {\n        details.temp_max = -15.0;\n    }\n}\ndetails.temp_delay_s = metadata.shared_temp_delay_s;\nif (details.temp_delay_s == null) {\n    details.temp_delay_s = 15;\n}\ndetails.breach_since = metadata.ss_breach_since;\nreturn details;\n",
+          "alarmDetailsBuildJs": "// Alarm details for HighTemperature. Same defaults as temp_switch when an attribute is missing.\nvar details = {};\ndetails.temperature = msg.temperature;\ndetails.temp_max = metadata.shared_temp_max || (metadata.deviceName === \"freezer-1\" ? -15.0 : 5.0);\ndetails.temp_delay_s = metadata.shared_temp_delay_s || 15;\ndetails.breach_since = metadata.ss_breach_since;\nreturn details;\n",
+          "useMessageAlarmData": false,
+          "overwriteAlarmDetails": false,
+          "alarmType": "HighTemperature",
+          "severity": "CRITICAL",
+          "propagate": false,
+          "relationTypes": [],
+          "propagateToOwner": false,
+          "propagateToOwnerHierarchy": false,
+          "propagateToTenant": false,
+          "dynamicSeverity": false
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 900,
+          "layoutY": 350
+        },
+        "type": "org.thingsboard.rule.engine.action.TbClearAlarmNode",
+        "name": "Clear HighTemperature",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "alarmDetailsBuildTbel": "var details = {};\nreturn details;\n",
+          "alarmDetailsBuildJs": "var details = {};\nreturn details;\n",
+          "alarmType": "HighTemperature"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 600,
+          "layoutY": 500
+        },
+        "type": "org.thingsboard.rule.engine.filter.TbJsSwitchNode",
+        "name": "Evaluate door",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "tbelScript": "// Switch: evaluate door_open against door_max_s.\n// Relations: \"Door opened\", \"Alarm\", \"Door closed\", \"Closed\".\n// Buffered readings replayed by the gateway after an outage carry backfill:true. They are\n// stored as history but must not raise live alarms or move the breach timers.\nif (msg.backfill == true || metadata.backfill == \"true\") {\n    return [];\n}\nif (msg.door_open == null) {\n    return [];\n}\nvar maxS = 20.0;\nif (metadata.shared_door_max_s != null) {\n    maxS = parseDouble(metadata.shared_door_max_s);\n}\nvar since = 0.0;\nif (metadata.ss_door_since != null) {\n    since = parseDouble(metadata.ss_door_since);\n}\nvar now = parseDouble(metadata.ts);\nif (since > 0 && now < since) {\n    return [];  // older than the running breach: arrived out of order\n}\nvar open = (\"\" + msg.door_open) == \"true\";\nif (open) {\n    if (since <= 0) {\n        return [\"Door opened\"];\n    }\n    if (now - since >= maxS * 1000.0) {\n        return [\"Alarm\"];\n    }\n    return [];\n}\nif (since > 0) {\n    return [\"Door closed\"];\n}\nreturn [\"Closed\"];\n",
+          "jsScript": "// Switch: evaluate door_open against door_max_s.\n// Relations: \"Door opened\", \"Alarm\", \"Door closed\", \"Closed\".\n// Buffered readings replayed by the gateway carry backfill:true: history only, no alarms.\nif (msg.backfill === true || metadata.backfill === \"true\") {\n    return [];\n}\nif (msg.door_open === null || msg.door_open === undefined) {\n    return [];\n}\nvar maxS = metadata.shared_door_max_s ? parseFloat(metadata.shared_door_max_s) : 20.0;\nvar since = metadata.ss_door_since ? parseFloat(metadata.ss_door_since) : 0;\nvar now = parseFloat(metadata.ts);\nif (since > 0 && now < since) {\n    return [];  // older than the running breach: arrived out of order\n}\nvar open = String(msg.door_open) === \"true\";\nif (open) {\n    if (since <= 0) {\n        return [\"Door opened\"];\n    }\n    if (now - since >= maxS * 1000) {\n        return [\"Alarm\"];\n    }\n    return [];\n}\nif (since > 0) {\n    return [\"Door closed\"];\n}\nreturn [\"Closed\"];\n"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 900,
+          "layoutY": 450
+        },
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Set door_since",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "tbelScript": "// Transform: remember when the breach started, as server attribute door_since (ms).\nvar out = {\"door_since\": parseDouble(metadata.ts)};\nreturn {msg: out, metadata: metadata, msgType: \"POST_ATTRIBUTES_REQUEST\"};\n",
+          "jsScript": "// Transform: remember when the breach started, as server attribute door_since (ms).\nvar out = {\"door_since\": parseFloat(metadata.ts)};\nreturn {msg: out, metadata: metadata, msgType: \"POST_ATTRIBUTES_REQUEST\"};\n"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 900,
+          "layoutY": 550
+        },
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Reset door_since",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "tbelScript": "// Transform: the breach is over, reset server attribute door_since to 0.\nvar out = {\"door_since\": 0};\nreturn {msg: out, metadata: metadata, msgType: \"POST_ATTRIBUTES_REQUEST\"};\n",
+          "jsScript": "// Transform: the breach is over, reset server attribute door_since to 0.\nvar out = {\"door_since\": 0};\nreturn {msg: out, metadata: metadata, msgType: \"POST_ATTRIBUTES_REQUEST\"};\n"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 900,
+          "layoutY": 650
+        },
+        "type": "org.thingsboard.rule.engine.action.TbCreateAlarmNode",
+        "name": "Create DoorOpen",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "alarmDetailsBuildTbel": "// Alarm details for DoorOpen.\nvar details = {};\ndetails.door_max_s = metadata.shared_door_max_s;\nif (details.door_max_s == null) {\n    details.door_max_s = 20;\n}\ndetails.door_since = metadata.ss_door_since;\nreturn details;\n",
+          "alarmDetailsBuildJs": "// Alarm details for DoorOpen.\nvar details = {};\ndetails.door_max_s = metadata.shared_door_max_s || 20;\ndetails.door_since = metadata.ss_door_since;\nreturn details;\n",
+          "useMessageAlarmData": false,
+          "overwriteAlarmDetails": false,
+          "alarmType": "DoorOpen",
+          "severity": "MAJOR",
+          "propagate": false,
+          "relationTypes": [],
+          "propagateToOwner": false,
+          "propagateToOwnerHierarchy": false,
+          "propagateToTenant": false,
+          "dynamicSeverity": false
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 900,
+          "layoutY": 750
+        },
+        "type": "org.thingsboard.rule.engine.action.TbClearAlarmNode",
+        "name": "Clear DoorOpen",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "alarmDetailsBuildTbel": "var details = {};\nreturn details;\n",
+          "alarmDetailsBuildJs": "var details = {};\nreturn details;\n",
+          "alarmType": "DoorOpen"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1200,
+          "layoutY": 100
+        },
+        "type": "org.thingsboard.rule.engine.telemetry.TbMsgAttributesNode",
+        "name": "Save breach timers",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scope": "SERVER_SCOPE",
+          "notifyDevice": false,
+          "sendAttributesUpdatedNotification": false,
+          "updateAttributesOnlyOnValueChange": false
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 600,
+          "layoutY": 850
+        },
+        "type": "org.thingsboard.rule.engine.filter.TbJsSwitchNode",
+        "name": "Evaluate AI result",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "tbelScript": "// Switch: the gateway (T09) sends anomaly_score every window and ai_event when the\n// score passes its cut-off. Relations: \"Anomaly\", \"No anomaly\".\nif (msg.ai_event != null && msg.ai_event != \"\" && msg.ai_event != \"none\") {\n    return [\"Anomaly\"];\n}\nif (msg.anomaly_score != null) {\n    return [\"No anomaly\"];\n}\nreturn [];\n",
+          "jsScript": "// Switch: the gateway (T09) sends anomaly_score every window and ai_event when the\n// score passes its cut-off. Relations: \"Anomaly\", \"No anomaly\".\nif (msg.ai_event && msg.ai_event !== \"none\") {\n    return [\"Anomaly\"];\n}\nif (msg.anomaly_score !== null && msg.anomaly_score !== undefined) {\n    return [\"No anomaly\"];\n}\nreturn [];\n"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 900,
+          "layoutY": 850
+        },
+        "type": "org.thingsboard.rule.engine.action.TbCreateAlarmNode",
+        "name": "Create AnomalyDetected",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "alarmDetailsBuildTbel": "var details = {};\ndetails.ai_event = msg.ai_event;\ndetails.anomaly_score = msg.anomaly_score;\nreturn details;\n",
+          "alarmDetailsBuildJs": "var details = {};\ndetails.ai_event = msg.ai_event;\ndetails.anomaly_score = msg.anomaly_score;\nreturn details;\n",
+          "useMessageAlarmData": false,
+          "overwriteAlarmDetails": false,
+          "alarmType": "AnomalyDetected",
+          "severity": "WARNING",
+          "propagate": false,
+          "relationTypes": [],
+          "propagateToOwner": false,
+          "propagateToOwnerHierarchy": false,
+          "propagateToTenant": false,
+          "dynamicSeverity": false
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 900,
+          "layoutY": 950
+        },
+        "type": "org.thingsboard.rule.engine.action.TbClearAlarmNode",
+        "name": "Clear AnomalyDetected",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "alarmDetailsBuildTbel": "var details = {};\nreturn details;\n",
+          "alarmDetailsBuildJs": "var details = {};\nreturn details;\n",
+          "alarmType": "AnomalyDetected"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 600,
+          "layoutY": 1050
+        },
+        "type": "org.thingsboard.rule.engine.filter.TbJsFilterNode",
+        "name": "temp_max_req in range?",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "tbelScript": "// Filter: a local threshold change (node web page or gateway panel) arrives as client\n// attribute temp_max_req. Accept it only inside the range the node also enforces.\nif (msg.temp_max_req == null) {\n    return false;\n}\nvar v = parseDouble(\"\" + msg.temp_max_req);\nreturn v >= -30.0 && v <= 15.0;\n",
+          "jsScript": "// Filter: accept temp_max_req only inside -30 .. 15 degC (same range as the node).\nif (msg.temp_max_req === null || msg.temp_max_req === undefined) {\n    return false;\n}\nvar v = parseFloat(msg.temp_max_req);\nreturn !isNaN(v) && v >= -30 && v <= 15;\n"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 900,
+          "layoutY": 1050
+        },
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "temp_max_req -> temp_max",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "tbelScript": "// Transform: temp_max_req -> shared attribute temp_max (the source of truth).\n// CoreIOT then pushes temp_max to the gateway, which sends set_config to the node.\nvar v = toFixed(parseDouble(\"\" + msg.temp_max_req), 1);\nreturn {msg: {\"temp_max\": v}, metadata: metadata, msgType: \"POST_ATTRIBUTES_REQUEST\"};\n",
+          "jsScript": "// Transform: temp_max_req -> shared attribute temp_max (the source of truth).\nvar v = Math.round(parseFloat(msg.temp_max_req) * 10) / 10;\nreturn {msg: {\"temp_max\": v}, metadata: metadata, msgType: \"POST_ATTRIBUTES_REQUEST\"};\n"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1200,
+          "layoutY": 1050
+        },
+        "type": "org.thingsboard.rule.engine.telemetry.TbMsgAttributesNode",
+        "name": "Save shared temp_max",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scope": "SHARED_SCOPE",
+          "notifyDevice": true,
+          "sendAttributesUpdatedNotification": false,
+          "updateAttributesOnlyOnValueChange": false
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 600,
+          "layoutY": 1200
+        },
+        "type": "org.thingsboard.rule.engine.action.TbCreateAlarmNode",
+        "name": "Create NodeOffline",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "alarmDetailsBuildTbel": "var details = {};\nreturn details;\n",
+          "alarmDetailsBuildJs": "var details = {};\nreturn details;\n",
+          "useMessageAlarmData": false,
+          "overwriteAlarmDetails": false,
+          "alarmType": "NodeOffline",
+          "severity": "CRITICAL",
+          "propagate": false,
+          "relationTypes": [],
+          "propagateToOwner": false,
+          "propagateToOwnerHierarchy": false,
+          "propagateToTenant": false,
+          "dynamicSeverity": false
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 600,
+          "layoutY": 1300
+        },
+        "type": "org.thingsboard.rule.engine.action.TbClearAlarmNode",
+        "name": "Clear NodeOffline",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "alarmDetailsBuildTbel": "var details = {};\nreturn details;\n",
+          "alarmDetailsBuildJs": "var details = {};\nreturn details;\n",
+          "alarmType": "NodeOffline"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 300,
+          "layoutY": 1250
+        },
+        "type": "org.thingsboard.rule.engine.filter.TbJsSwitchNode",
+        "name": "Evaluate node_online",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "tbelScript": "// Switch: the gateway's liveness check (90 s without data) sends node_online false/true\n// as telemetry. This alarms on time even if CoreIOT's own inactivity check runs late.\n// Relations: \"Offline\", \"Online\".\nif (msg.node_online == null) {\n    return [];\n}\nif ((\"\" + msg.node_online) == \"false\") {\n    return [\"Offline\"];\n}\nreturn [\"Online\"];\n",
+          "jsScript": "// Switch: gateway liveness (node_online false/true). Relations: \"Offline\", \"Online\".\nif (msg.node_online === null || msg.node_online === undefined) {\n    return [];\n}\nreturn String(msg.node_online) === \"false\" ? [\"Offline\"] : [\"Online\"];\n"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1200,
+          "layoutY": 450
+        },
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Telegram text (raised)",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "tbelScript": "// Transform: alarm created -> Telegram sendMessage body. msg is the alarm (T13).\n// Replace TELEGRAM_CHAT_ID (build_rulechain.py --chat-id does it for you).\nvar d = msg.details;\nvar name = metadata.deviceName;\nvar text = \"ALARM \" + msg.type + \" on \" + name;\nif (msg.type == \"HighTemperature\" && d != null) {\n    text = text + \"\\nTemperature \" + d.temperature + \" C, limit \" + d.temp_max + \" C\";\n    if (d.breach_since != null) {\n        var secs = toFixed((parseDouble(\"\" + msg.createdTime) - parseDouble(\"\" + d.breach_since)) / 1000.0, 1);\n        text = text + \"\\nAbove the limit for \" + secs + \" s (delay \" + d.temp_delay_s + \" s)\";\n    }\n}\nif (msg.type == \"DoorOpen\" && d != null && d.door_since != null) {\n    var open = toFixed((parseDouble(\"\" + msg.createdTime) - parseDouble(\"\" + d.door_since)) / 1000.0, 1);\n    text = text + \"\\nDoor open for \" + open + \" s (limit \" + d.door_max_s + \" s)\";\n}\nif (msg.type == \"AnomalyDetected\" && d != null) {\n    text = text + \"\\nAI event \" + d.ai_event + \", score \" + d.anomaly_score;\n}\nif (msg.type == \"NodeOffline\") {\n    text = text + \"\\nNo data from this unit. Check power and the receiver.\";\n}\nreturn {msg: {\"chat_id\": \"TELEGRAM_CHAT_ID\", \"text\": text}, metadata: metadata, msgType: msgType};\n",
+          "jsScript": "// Transform: alarm created -> Telegram sendMessage body. msg is the alarm (T13).\nvar d = msg.details || {};\nvar name = metadata.deviceName;\nvar text = \"ALARM \" + msg.type + \" on \" + name;\nif (msg.type === \"HighTemperature\") {\n    text += \"\\nTemperature \" + d.temperature + \" C, limit \" + d.temp_max + \" C\";\n    if (d.breach_since) {\n        var secs = ((Number(msg.createdTime) - Number(d.breach_since)) / 1000).toFixed(1);\n        text += \"\\nAbove the limit for \" + secs + \" s (delay \" + d.temp_delay_s + \" s)\";\n    }\n}\nif (msg.type === \"DoorOpen\" && d.door_since) {\n    var open = ((Number(msg.createdTime) - Number(d.door_since)) / 1000).toFixed(1);\n    text += \"\\nDoor open for \" + open + \" s (limit \" + d.door_max_s + \" s)\";\n}\nif (msg.type === \"AnomalyDetected\") {\n    text += \"\\nAI event \" + d.ai_event + \", score \" + d.anomaly_score;\n}\nif (msg.type === \"NodeOffline\") {\n    text += \"\\nNo data from this unit. Check power and the receiver.\";\n}\nreturn {msg: {\"chat_id\": \"TELEGRAM_CHAT_ID\", \"text\": text}, metadata: metadata, msgType: msgType};\n"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1200,
+          "layoutY": 650
+        },
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "Telegram text (cleared)",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "tbelScript": "// Transform: alarm cleared -> Telegram sendMessage body.\nvar text = \"CLEARED \" + msg.type + \" on \" + metadata.deviceName;\nif (msg.clearTs != null && msg.startTs != null) {\n    var secs = toFixed((parseDouble(\"\" + msg.clearTs) - parseDouble(\"\" + msg.startTs)) / 1000.0, 1);\n    text = text + \" after \" + secs + \" s\";\n}\nreturn {msg: {\"chat_id\": \"TELEGRAM_CHAT_ID\", \"text\": text}, metadata: metadata, msgType: msgType};\n",
+          "jsScript": "// Transform: alarm cleared -> Telegram sendMessage body.\nvar text = \"CLEARED \" + msg.type + \" on \" + metadata.deviceName;\nif (msg.clearTs && msg.startTs) {\n    text += \" after \" + ((Number(msg.clearTs) - Number(msg.startTs)) / 1000).toFixed(1) + \" s\";\n}\nreturn {msg: {\"chat_id\": \"TELEGRAM_CHAT_ID\", \"text\": text}, metadata: metadata, msgType: msgType};\n"
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
+          "layoutX": 1500,
+          "layoutY": 550
+        },
+        "type": "org.thingsboard.rule.engine.rest.TbRestApiCallNode",
+        "name": "Send Telegram",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "restEndpointUrlPattern": "https://api.telegram.org/botTELEGRAM_BOT_TOKEN/sendMessage",
+          "requestMethod": "POST",
+          "useSimpleClientHttpFactory": false,
+          "parseToPlainText": false,
+          "ignoreRequestBody": false,
+          "enableProxy": false,
+          "useSystemProxyProperties": false,
+          "proxyScheme": null,
+          "proxyHost": null,
+          "proxyPort": 0,
+          "proxyUser": null,
+          "proxyPassword": null,
+          "readTimeoutMs": 10000,
+          "maxParallelRequestsCount": 0,
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "useRedisQueueForMsgPersistence": false,
+          "trimQueue": null,
+          "maxQueueSize": null,
+          "credentials": {
+            "type": "anonymous"
+          }
+        }
+      }
+    ],
+    "connections": [
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Post telemetry"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 3,
+        "type": "Post telemetry"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 15,
+        "type": "Post telemetry"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 23,
+        "type": "Post telemetry"
+      },
+      {
+        "fromIndex": 23,
+        "toIndex": 21,
+        "type": "Offline"
+      },
+      {
+        "fromIndex": 23,
+        "toIndex": 22,
+        "type": "Online"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 2,
+        "type": "Post attributes"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 18,
+        "type": "Post attributes"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 21,
+        "type": "Inactivity Event"
+      },
+      {
+        "fromIndex": 0,
+        "toIndex": 22,
+        "type": "Activity Event"
+      },
+      {
+        "fromIndex": 3,
+        "toIndex": 4,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 3,
+        "toIndex": 9,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 4,
+        "toIndex": 5,
+        "type": "Breach started"
+      },
+      {
+        "fromIndex": 4,
+        "toIndex": 7,
+        "type": "Alarm"
+      },
+      {
+        "fromIndex": 4,
+        "toIndex": 6,
+        "type": "Back to normal"
+      },
+      {
+        "fromIndex": 4,
+        "toIndex": 8,
+        "type": "Back to normal"
+      },
+      {
+        "fromIndex": 4,
+        "toIndex": 8,
+        "type": "Normal"
+      },
+      {
+        "fromIndex": 5,
+        "toIndex": 14,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 6,
+        "toIndex": 14,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 9,
+        "toIndex": 10,
+        "type": "Door opened"
+      },
+      {
+        "fromIndex": 9,
+        "toIndex": 12,
+        "type": "Alarm"
+      },
+      {
+        "fromIndex": 9,
+        "toIndex": 11,
+        "type": "Door closed"
+      },
+      {
+        "fromIndex": 9,
+        "toIndex": 13,
+        "type": "Door closed"
+      },
+      {
+        "fromIndex": 9,
+        "toIndex": 13,
+        "type": "Closed"
+      },
+      {
+        "fromIndex": 10,
+        "toIndex": 14,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 11,
+        "toIndex": 14,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 15,
+        "toIndex": 16,
+        "type": "Anomaly"
+      },
+      {
+        "fromIndex": 15,
+        "toIndex": 17,
+        "type": "No anomaly"
+      },
+      {
+        "fromIndex": 18,
+        "toIndex": 19,
+        "type": "True"
+      },
+      {
+        "fromIndex": 19,
+        "toIndex": 20,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 7,
+        "toIndex": 24,
+        "type": "Created"
+      },
+      {
+        "fromIndex": 12,
+        "toIndex": 24,
+        "type": "Created"
+      },
+      {
+        "fromIndex": 16,
+        "toIndex": 24,
+        "type": "Created"
+      },
+      {
+        "fromIndex": 21,
+        "toIndex": 24,
+        "type": "Created"
+      },
+      {
+        "fromIndex": 8,
+        "toIndex": 25,
+        "type": "Cleared"
+      },
+      {
+        "fromIndex": 13,
+        "toIndex": 25,
+        "type": "Cleared"
+      },
+      {
+        "fromIndex": 17,
+        "toIndex": 25,
+        "type": "Cleared"
+      },
+      {
+        "fromIndex": 22,
+        "toIndex": 25,
+        "type": "Cleared"
+      },
+      {
+        "fromIndex": 24,
+        "toIndex": 26,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 25,
+        "toIndex": 26,
+        "type": "Success"
+      }
+    ],
+    "ruleChainConnections": null
+  }
+}
