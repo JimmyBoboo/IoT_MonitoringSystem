@@ -476,6 +476,21 @@
       {
         "additionalInfo": {
           "description": "",
+          "layoutX": 600,
+          "layoutY": 1400
+        },
+        "type": "org.thingsboard.rule.engine.rpc.TbSendRPCRequestNode",
+        "name": "RPC call request",
+        "debugMode": false,
+        "singletonMode": false,
+        "configurationVersion": 0,
+        "configuration": {
+          "timeoutInSeconds": 60
+        }
+      },
+      {
+        "additionalInfo": {
+          "description": "",
           "layoutX": 1200,
           "layoutY": 450
         },
@@ -597,6 +612,11 @@
         "type": "Activity Event"
       },
       {
+        "fromIndex": 0,
+        "toIndex": 24,
+        "type": "RPC Request to Device"
+      },
+      {
         "fromIndex": 3,
         "toIndex": 4,
         "type": "Success"
@@ -698,52 +718,52 @@
       },
       {
         "fromIndex": 7,
-        "toIndex": 24,
+        "toIndex": 25,
         "type": "Created"
       },
       {
         "fromIndex": 12,
-        "toIndex": 24,
+        "toIndex": 25,
         "type": "Created"
       },
       {
         "fromIndex": 16,
-        "toIndex": 24,
+        "toIndex": 25,
         "type": "Created"
       },
       {
         "fromIndex": 21,
-        "toIndex": 24,
+        "toIndex": 25,
         "type": "Created"
       },
       {
         "fromIndex": 8,
-        "toIndex": 25,
+        "toIndex": 26,
         "type": "Cleared"
       },
       {
         "fromIndex": 13,
-        "toIndex": 25,
+        "toIndex": 26,
         "type": "Cleared"
       },
       {
         "fromIndex": 17,
-        "toIndex": 25,
+        "toIndex": 26,
         "type": "Cleared"
       },
       {
         "fromIndex": 22,
-        "toIndex": 25,
+        "toIndex": 26,
         "type": "Cleared"
       },
       {
-        "fromIndex": 24,
-        "toIndex": 26,
+        "fromIndex": 25,
+        "toIndex": 27,
         "type": "Success"
       },
       {
-        "fromIndex": 25,
-        "toIndex": 26,
+        "fromIndex": 26,
+        "toIndex": 27,
         "type": "Success"
       }
     ],
