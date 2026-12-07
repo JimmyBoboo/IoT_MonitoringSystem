@@ -5,6 +5,7 @@ them through the CoreIOT gateway API, and serves the local panel.
 """
 
 import argparse
+import json
 import os
 import select
 import sys
@@ -43,6 +44,15 @@ DEFAULT_DB = PACKAGE_DIR / "data" / "readings.db"
 TELEMETRY_KEYS = ("temperature", "humidity", "door_open", "sensor_ok", "rssi", "seq")
 
 
+class _CoreiotState:
+    """What the gateway has told CoreIOT so far, per device name."""
+
+    def __init__(self, mqtt_ok):
+        self.mqtt_ok = mqtt_ok
+        self.connected = set()  # sub-devices that got v1/gateway/connect
+        self.fw_build = {}  # last fw_build published as a client attribute
+
+
 def main():
     load_dotenv(PACKAGE_DIR / ".env")
     args = _parse_args()
@@ -50,73 +60,156 @@ def main():
     buffer.open_db(args.db)
     panel.seed_nodes(nodes)
     _start_panel(args.panel_host, args.panel_port)
-    mqtt_ok = _connect_mqtt()
-    seen = set()
+    state = _CoreiotState(_connect_mqtt())
     names = ", ".join(module.__name__.split(".")[-1] for module in MODULES)
     print(f"gateway up ({names})", flush=True)
     print(f"panel http://{args.panel_host}:{args.panel_port}", flush=True)
     try:
         for line in _lines(args):
-            if line is None:
-                _check_liveness(nodes, seen, mqtt_ok)
-                continue
-            try:
-                record = serial_reader.parse_line(line, nodes)
-            except ValueError as exc:
-                print(f"skip: {exc}", file=sys.stderr, flush=True)
-                continue
-            now_s = time.time()
-            liveness.note_reading(record["node_id"], now_s)
-            buffer.log_reading(record, int(now_s * 1000))
-            panel.update_reading(record, now_s)
-            _publish(record, int(now_s * 1000), seen, mqtt_ok)
-            _check_liveness(nodes, seen, mqtt_ok)
+            if line is not None:
+                _handle_line(line, nodes, state)
+            _check_liveness(nodes, state)
     except KeyboardInterrupt:
         print("stopped", flush=True)
 
 
-def _publish(record, timestamp_ms, seen, mqtt_ok):
-    name = record["device_name"]
-    if record["type"] != "telemetry":
-        print(f"stored {name} type={record['type']}", flush=True)
+def _handle_line(line, nodes, state):
+    try:
+        record = serial_reader.parse_line(line, nodes)
+    except ValueError as exc:
+        print(f"skip: {exc}", file=sys.stderr, flush=True)
         return
-    if not mqtt_ok:
+    if record is None:
+        # Unknown type or no node_id: ignore, as docs/message-format.md asks.
+        return
+    kind = record["type"]
+    if kind == "receiver":
+        print(f"receiver {json.dumps(record['payload'], separators=(',', ':'))}", flush=True)
+        return
+    if kind == "cmd_status":
+        # Radio-level result only. The command router (part 2) acts on it.
         print(
-            f"local {name} seq={record['seq']} temperature={record['temperature']}",
+            f"cmd_status {record['device_name']} cmd_seq={record['cmd_seq']} "
+            f"delivered={record['delivered']} error={record['error']}",
             flush=True,
         )
+        return
+
+    now_s = time.time()
+    timestamp_ms = int(now_s * 1000)
+    # Any line from the node (reading, ack, config report) shows it is alive.
+    liveness.note_reading(record["node_id"], now_s)
+
+    if kind in serial_reader.READING_TYPES:
+        buffer.log_reading(record, timestamp_ms)
+        panel.update_reading(record, now_s)
+        _publish_reading(record, timestamp_ms, state)
+    elif kind == "ack":
+        # The command router (part 2) matches cmd_seq against the waiting command.
+        print(
+            f"ack {record['device_name']} cmd_seq={record['cmd_seq']} ok={record['ok']} "
+            f"temp_max={record['temp_max']}",
+            flush=True,
+        )
+        _publish_node_info(record, timestamp_ms, state)
+    elif kind == "config_report":
+        _publish_config_report(record, timestamp_ms, state)
+
+
+def _publish_reading(record, timestamp_ms, state):
+    name = record["device_name"]
+    summary = f"{name} {record['type']} seq={record['seq']} temperature={record['temperature']}"
+    if not state.mqtt_ok:
+        print(f"local {summary}", flush=True)
         return
     try:
-        if name not in seen:
-            coreiot_client.publish_connect(name)
-            seen.add(name)
-            print(f"v1/gateway/connect {name}", flush=True)
+        _ensure_connected(name, timestamp_ms, state)
         values = {key: record[key] for key in TELEMETRY_KEYS}
         coreiot_client.publish_telemetry(name, values, timestamp_ms=timestamp_ms)
-        if record.get("fw_build") is not None:
-            coreiot_client.publish_client_attributes(name, {"fw_build": record["fw_build"]})
-        print(
-            f"v1/gateway/telemetry {name} seq={record['seq']} temperature={record['temperature']}",
-            flush=True,
-        )
+        _publish_fw_build(name, record["fw_build"], state)
+        print(f"v1/gateway/telemetry {summary}", flush=True)
     except Exception as exc:
         print(f"publish failed ({exc})", file=sys.stderr, flush=True)
 
 
-def _check_liveness(nodes, seen, mqtt_ok):
+def _publish_node_info(record, timestamp_ms, state):
+    """Reconnect the node in CoreIOT if needed and keep fw_build current."""
+    if not state.mqtt_ok:
+        return
+    name = record["device_name"]
+    try:
+        _ensure_connected(name, timestamp_ms, state)
+        _publish_fw_build(name, record["fw_build"], state)
+    except Exception as exc:
+        print(f"publish failed ({exc})", file=sys.stderr, flush=True)
+
+
+def _publish_config_report(record, timestamp_ms, state):
+    """Forward a local threshold change as client attribute temp_max_req.
+
+    Only when local_request is true. RuleChain saves it as shared temp_max and
+    CoreIOT pushes it back; the command router then sends set_config. The node
+    repeats the report until that set_config arrives, so each repeat is sent on.
+    """
+    name = record["device_name"]
+    if not record["local_request"]:
+        print(f"config_report {name} temp_max={record['temp_max']} (not local, ignored)", flush=True)
+        return
+    if not state.mqtt_ok:
+        print(f"local {name} temp_max_req={record['temp_max']} (CoreIOT offline)", flush=True)
+        return
+    try:
+        _ensure_connected(name, timestamp_ms, state)
+        coreiot_client.publish_client_attributes(name, {"temp_max_req": record["temp_max"]})
+        _publish_fw_build(name, record["fw_build"], state)
+        print(f"v1/gateway/attributes {name} temp_max_req={record['temp_max']}", flush=True)
+    except Exception as exc:
+        print(f"publish failed ({exc})", file=sys.stderr, flush=True)
+
+
+def _ensure_connected(name, timestamp_ms, state):
+    """Send v1/gateway/connect and node_online true the first time a node is heard.
+
+    Also after a disconnect: CoreIOT stops routing attributes and RPC for the
+    device until it gets connect again.
+    """
+    if name in state.connected:
+        return
+    coreiot_client.publish_connect(name)
+    coreiot_client.publish_telemetry(name, {"node_online": True}, timestamp_ms=timestamp_ms)
+    state.connected.add(name)
+    print(f"v1/gateway/connect {name} node_online=true", flush=True)
+
+
+def _publish_fw_build(name, fw_build, state):
+    """Publish fw_build as a client attribute when it is new or has changed."""
+    if fw_build is None or state.fw_build.get(name) == fw_build:
+        return
+    coreiot_client.publish_client_attributes(name, {"fw_build": fw_build})
+    state.fw_build[name] = fw_build
+
+
+def _check_liveness(nodes, state):
     now_s = time.time()
     for node_id in liveness.nodes_to_disconnect(now_s):
         info = nodes.get(node_id)
         if info is None:
             continue
         name = info["device_name"]
-        seen.discard(name)
-        if mqtt_ok:
+        was_connected = name in state.connected
+        state.connected.discard(name)
+        state.fw_build.pop(name, None)
+        if state.mqtt_ok and was_connected:
             try:
+                # node_online goes first: after disconnect CoreIOT may drop
+                # data for the device. RuleChain raises NodeOffline from it.
+                coreiot_client.publish_telemetry(
+                    name, {"node_online": False}, timestamp_ms=int(now_s * 1000)
+                )
                 coreiot_client.publish_disconnect(name)
             except Exception as exc:
                 print(f"publish failed ({exc})", file=sys.stderr, flush=True)
-        print(f"v1/gateway/disconnect {name}", flush=True)
+        print(f"v1/gateway/disconnect {name} node_online=false", flush=True)
 
 
 def _connect_mqtt():

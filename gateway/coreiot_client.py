@@ -66,8 +66,21 @@ def connect(host=None, port=None, token=None):
     return client
 
 
-def publish_telemetry(device_name, values, timestamp_ms=None):
-    """Publish telemetry keyed by device name. Keep timestamp_ms when set."""
+def publish_telemetry(device_name, values, timestamp_ms=None, backfill=False):
+    """Publish telemetry keyed by device name. Keep timestamp_ms when set.
+
+    Keys whose value is None are left out: after a DHT20 failure the receiver
+    sends temperature and humidity as null, and CoreIOT should keep the last
+    real value instead of storing an empty point.
+
+    backfill=True marks readings replayed from the SQLite buffer after an
+    outage. RuleChain stores them as history but does not use them for alarms.
+    """
+    values = {key: value for key, value in values.items() if value is not None}
+    if backfill:
+        values["backfill"] = True
+    if not values:
+        return
     point = {"values": values}
     if timestamp_ms is not None:
         point["ts"] = int(timestamp_ms)
