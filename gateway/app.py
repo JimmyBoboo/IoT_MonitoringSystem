@@ -57,6 +57,7 @@ class _CoreiotState:
         self.fw_build = {}  # last fw_build published as a client attribute
         self.offline_unsent = set()  # went silent while the link was down
         self.last_ai = time.time()  # first AI window 10 min after start
+        self.pending_req = {}  # panel thresholds not sent to CoreIOT yet (device -> temp_max)
 
 
 def main():
@@ -79,6 +80,7 @@ def main():
     try:
         lines = _serial_lines(serial_port) if serial_port else _stdin_lines()
         for line in lines:
+            _handle_panel(state)
             if line is not None:
                 _handle_line(line, nodes, state)
             command_router.tick()
@@ -90,6 +92,28 @@ def main():
     finally:
         if serial_port is not None:
             serial_port.close()
+
+
+def _handle_panel(state):
+    """T10: run the buttons from the local panel."""
+    for kind, node_id, name, value in panel.take_requests():
+        if kind == "silence":
+            command_router.submit(node_id, "silence_alarm")
+        else:
+            # set it on the node at once so the panel works without internet (TC6),
+            # and send it to CoreIOT, which stays the source of truth (FR14)
+            command_router.submit(node_id, "set_config", temp_max=value)
+            state.pending_req[name] = value
+    if state.pending_req and state.mqtt_ok and coreiot_client.is_connected():
+        for name, value in list(state.pending_req.items()):
+            try:
+                coreiot_client.publish_client_attributes(name, {"temp_max_req": value})
+            except Exception as exc:
+                print(f"publish failed ({exc})", file=sys.stderr, flush=True)
+                break
+            del state.pending_req[name]
+            print(f"v1/gateway/attributes {name} temp_max_req={value} (panel)", flush=True)
+    panel.set_pending_sync(state.pending_req)
 
 
 def _setup_commands(nodes, serial_port, state):
@@ -376,7 +400,7 @@ def _connect_mqtt():
 
 
 def _start_panel(host, port):
-    app = panel.create_app()
+    app = panel.create_app(lambda: "online" if coreiot_client.is_connected() else "offline")
     events.register(app)
 
     def serve():
