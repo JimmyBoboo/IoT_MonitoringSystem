@@ -61,16 +61,45 @@ def main():
     panel.seed_nodes(nodes)
     _start_panel(args.panel_host, args.panel_port)
     state = _CoreiotState(_connect_mqtt())
+    serial_port = _open_serial(args.port, args.baud) if args.port else None
+    _setup_commands(nodes, serial_port, state)
     names = ", ".join(module.__name__.split(".")[-1] for module in MODULES)
     print(f"gateway up ({names})", flush=True)
     print(f"panel http://{args.panel_host}:{args.panel_port}", flush=True)
     try:
-        for line in _lines(args):
+        lines = _serial_lines(serial_port) if serial_port else _stdin_lines()
+        for line in lines:
             if line is not None:
                 _handle_line(line, nodes, state)
+            command_router.tick()
             _check_liveness(nodes, state)
     except KeyboardInterrupt:
         print("stopped", flush=True)
+    finally:
+        if serial_port is not None:
+            serial_port.close()
+
+
+def _setup_commands(nodes, serial_port, state):
+    """Wire CoreIOT attribute updates and RPC to the command router."""
+    if serial_port is not None:
+
+        def write(line):
+            serial_port.write((line + "\n").encode("utf-8"))
+            serial_port.flush()
+
+    else:
+
+        def write(line):
+            pass  # --stdin: the router already prints the line it would send
+
+    reply = coreiot_client.reply_rpc if state.mqtt_ok else None
+    command_router.setup(nodes, write, reply_rpc=reply)
+    if state.mqtt_ok:
+        coreiot_client.set_handlers(
+            on_attributes=command_router.on_attributes,
+            on_rpc=command_router.on_rpc,
+        )
 
 
 def _handle_line(line, nodes, state):
@@ -87,30 +116,32 @@ def _handle_line(line, nodes, state):
         print(f"receiver {json.dumps(record['payload'], separators=(',', ':'))}", flush=True)
         return
     if kind == "cmd_status":
-        # Radio-level result only. The command router (part 2) acts on it.
         print(
             f"cmd_status {record['device_name']} cmd_seq={record['cmd_seq']} "
             f"delivered={record['delivered']} error={record['error']}",
             flush=True,
         )
+        command_router.on_cmd_status(record)
         return
 
     now_s = time.time()
     timestamp_ms = int(now_s * 1000)
     # Any line from the node (reading, ack, config report) shows it is alive.
     liveness.note_reading(record["node_id"], now_s)
+    command_router.note_fw_build(record["node_id"], record["fw_build"])
 
     if kind in serial_reader.READING_TYPES:
         buffer.log_reading(record, timestamp_ms)
         panel.update_reading(record, now_s)
         _publish_reading(record, timestamp_ms, state)
     elif kind == "ack":
-        # The command router (part 2) matches cmd_seq against the waiting command.
         print(
             f"ack {record['device_name']} cmd_seq={record['cmd_seq']} ok={record['ok']} "
             f"temp_max={record['temp_max']}",
             flush=True,
         )
+        if not command_router.on_ack(record["cmd_seq"], record["node_id"], record["ok"]):
+            print(f"ack cmd_seq={record['cmd_seq']} matches no waiting command", flush=True)
         _publish_node_info(record, timestamp_ms, state)
     elif kind == "config_report":
         _publish_config_report(record, timestamp_ms, state)
@@ -179,6 +210,11 @@ def _ensure_connected(name, timestamp_ms, state):
     coreiot_client.publish_telemetry(name, {"node_online": True}, timestamp_ms=timestamp_ms)
     state.connected.add(name)
     print(f"v1/gateway/connect {name} node_online=true", flush=True)
+    # Fetch the thresholds and the OTA notice: they may have changed while the
+    # node (or the gateway) was offline. The answer goes to the command router.
+    coreiot_client.request_shared_attributes(
+        name, command_router.CONFIG_KEYS + command_router.OTA_KEYS
+    )
 
 
 def _publish_fw_build(name, fw_build, state):
@@ -260,20 +296,13 @@ def _parse_args():
     return args
 
 
-def _lines(args):
-    if args.port:
-        yield from _serial_lines(args.port, args.baud)
-    else:
-        yield from _stdin_lines()
-
-
 def _stdin_lines():
     # Read the pipe ourselves. readline() can pull later lines into its own
     # buffer, and select() would then wait even though those lines are already here.
     fd = sys.stdin.fileno()
     pending = ""
     while True:
-        ready, _, _ = select.select([fd], [], [], 1.0)
+        ready, _, _ = select.select([fd], [], [], 0.5)
         if not ready:
             yield None
             continue
@@ -283,7 +312,7 @@ def _stdin_lines():
                 yield pending
                 pending = ""
             while True:
-                time.sleep(1.0)
+                time.sleep(0.5)
                 yield None
         pending += chunk.decode("utf-8", errors="replace")
         while "\n" in pending:
@@ -291,23 +320,24 @@ def _stdin_lines():
             yield line
 
 
-def _serial_lines(port, baud):
+def _open_serial(port, baud):
     import serial
 
-    ser = serial.Serial(port, baud, timeout=1)
+    # Short timeout so the command router can check ack deadlines often.
+    return serial.Serial(port, baud, timeout=0.5)
+
+
+def _serial_lines(ser):
     pending = ""
-    try:
-        while True:
-            chunk = ser.read(256)
-            if not chunk:
-                yield None
-                continue
-            pending += chunk.decode("utf-8", errors="replace")
-            while "\n" in pending:
-                line, pending = pending.split("\n", 1)
-                yield line
-    finally:
-        ser.close()
+    while True:
+        chunk = ser.read(256)
+        if not chunk:
+            yield None
+            continue
+        pending += chunk.decode("utf-8", errors="replace")
+        while "\n" in pending:
+            line, pending = pending.split("\n", 1)
+            yield line
 
 
 if __name__ == "__main__":

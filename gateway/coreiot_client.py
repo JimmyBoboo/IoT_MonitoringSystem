@@ -8,6 +8,7 @@ CoreIOT before relying on a live dashboard:
   v1/gateway/telemetry
   v1/gateway/attributes
   v1/gateway/rpc
+  v1/gateway/attributes/request, v1/gateway/attributes/response
 """
 
 import json
@@ -21,6 +22,8 @@ TOPIC_DISCONNECT = "v1/gateway/disconnect"
 TOPIC_TELEMETRY = "v1/gateway/telemetry"
 TOPIC_ATTRIBUTES = "v1/gateway/attributes"
 TOPIC_RPC = "v1/gateway/rpc"
+TOPIC_ATTR_REQUEST = "v1/gateway/attributes/request"
+TOPIC_ATTR_RESPONSE = "v1/gateway/attributes/response"
 
 DEVICE_TYPE = "cold-unit"
 
@@ -30,6 +33,10 @@ _connect_error = None
 _inbox_lock = threading.Lock()
 _last_attributes = None
 _last_rpc = None
+_on_attributes = None  # fn(device_name, data)
+_on_rpc = None  # fn(device_name, rpc_id, method, params)
+_request_id = 0
+_requests = {}  # request id -> (device_name, key) for single-key requests
 
 
 def connect(host=None, port=None, token=None):
@@ -102,6 +109,42 @@ def publish_disconnect(device_name):
     _publish(TOPIC_DISCONNECT, {"device": device_name})
 
 
+def set_handlers(on_attributes=None, on_rpc=None):
+    """Called from the paho thread for shared-attribute updates and RPC requests."""
+    global _on_attributes, _on_rpc
+    _on_attributes = on_attributes
+    _on_rpc = on_rpc
+
+
+def request_shared_attributes(device_name, keys):
+    """Ask CoreIOT for the current shared attributes of one node.
+
+    One request per key: the single-key form ("key") works on every
+    ThingsBoard version, the list form ("keys") does not. Each answer arrives
+    on v1/gateway/attributes/response and goes to the same on_attributes
+    handler as a pushed update. A key that is not set on the device gets no
+    value back, so nothing is sent to the node for it.
+    """
+    global _request_id
+    for key in keys:
+        with _inbox_lock:
+            _request_id += 1
+            request_id = _request_id
+            _requests[request_id] = (device_name, key)
+            for old in [rid for rid in _requests if rid < request_id - 100]:
+                del _requests[old]
+        _publish(
+            TOPIC_ATTR_REQUEST,
+            {"id": request_id, "device": device_name, "client": False, "key": key},
+        )
+    print(f"v1/gateway/attributes/request {device_name} {','.join(keys)}", flush=True)
+
+
+def reply_rpc(device_name, rpc_id, data):
+    """Answer a server-side RPC for one node."""
+    _publish(TOPIC_RPC, {"device": device_name, "id": rpc_id, "data": data})
+
+
 def last_attributes():
     """Return the last shared-attribute payload, or None."""
     with _inbox_lock:
@@ -120,6 +163,7 @@ def _on_connect(client, userdata, flags, reason_code, properties):
     if reason_code == 0:
         client.subscribe(TOPIC_ATTRIBUTES)
         client.subscribe(TOPIC_RPC)
+        client.subscribe(TOPIC_ATTR_RESPONSE)
         _connected.set()
         return
     _connect_error = f"CONNACK rejected: {reason_code}"
@@ -135,6 +179,41 @@ def _on_message(client, userdata, message):
             _last_attributes = payload
         elif message.topic == TOPIC_RPC:
             _last_rpc = payload
+    try:
+        _dispatch(message.topic, json.loads(payload))
+    except Exception as exc:  # never let a bad message stop the paho thread
+        print(f"cannot handle {message.topic} ({exc})", flush=True)
+
+
+def _dispatch(topic, body):
+    if not isinstance(body, dict):
+        return
+    device = body.get("device")
+    if topic == TOPIC_ATTRIBUTES and _on_attributes:
+        # {"device": "fridge-1", "data": {"temp_max": 4.0}}
+        _on_attributes(device, body.get("data") or {})
+    elif topic == TOPIC_ATTR_RESPONSE and _on_attributes:
+        # Single key: {"id": 1, "device": "fridge-1", "value": 5.0}
+        # Several keys: {"id": 1, "device": "fridge-1", "values": {...}}
+        with _inbox_lock:
+            requested = _requests.pop(body.get("id"), None)
+        values = body.get("values")
+        if values is None and "value" in body:
+            value = body["value"]
+            if isinstance(value, dict):
+                values = value
+            elif requested is not None:
+                values = {requested[1]: value}
+        if isinstance(values, dict) and values:
+            _on_attributes(device or (requested and requested[0]), values)
+        elif requested is not None:
+            print(f"{requested[0]}: shared attribute {requested[1]} is not set in CoreIOT", flush=True)
+    elif topic == TOPIC_RPC and _on_rpc:
+        # {"device": "fridge-1", "data": {"id": 1, "method": "silence_alarm", "params": {}}}
+        data = body.get("data") or {}
+        if "method" not in data:
+            return  # not a request (for example our own reply)
+        _on_rpc(device, data.get("id"), data.get("method"), data.get("params"))
 
 
 def _publish(topic, payload):
