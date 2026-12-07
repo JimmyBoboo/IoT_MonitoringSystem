@@ -1,60 +1,23 @@
-// T07, FR3. Member B. Local web page on the node, built on Member A's WiFi module.
-//
-// Place in the course framework (Chou, Precision: Things, Connect, Collect, Learn, Do):
-//  - Things: software on the Thing itself. Small memory footprint (one static page in
-//    flash, JSON built in a stack buffer) and it never blocks the real-time loop that
-//    reads the sensor and runs ESP-NOW.
-//  - Connect: the application layer (HTTP) over WiFi, on the node's own AP or the router.
-//  - Do: a local application for the staff at the cold unit. It still works when the
-//    gateway or the internet is down, which is the "improved safety" outcome.
-//  - Security: one-factor authentication (PIN) before the only write, temp_max, plus a
-//    lock-out against brute force. Reading values needs no PIN.
-//
-// Same pattern as the Lab 4 web server: Arduino WebServer on port 80, routes registered
-// with server.on(), and server.handleClient() called from loop() (web_server_tick).
-// Reachable on both interfaces of the AP+STA radio:
-//   http://<router IP>/      when the node has joined the router (STA)
-//   http://192.168.4.1/      on the node's own AP "ColdNode-<id>" (always on)
-//
-// Routes
-//   GET  /             HTML page; its script polls /api/status every 2 s
-//   GET  /api/status   current values as JSON (node_snapshot())
-//   POST /api/temp_max form fields pin, temp_max -> node_request_temp_max()
-//   POST /api/silence  silence the local alarm  -> node_request_silence()
-//
-// The page never touches the radio or flash itself. node_api.h only queues the request;
-// the main loop applies temp_max, stores it in flash and sends the config report
-// (msg_type 3), which the gateway forwards to CoreIOT as temp_max_req (TC7).
+// T07: local web page on the node (same setup as the Lab 4 web server).
 
 #include "web_server.h"
 
 #include <Arduino.h>
 #include <WebServer.h>
 #include <WiFi.h>
-#include <math.h>
-#include <string.h>
 
 #include "node_api.h"
 #include "secrets.h"
 #include "wifi_link.h"
 
-#ifndef WEB_PIN
-#error "WEB_PIN is missing in secrets.h (see secrets.h.example)"
-#endif
-
 namespace {
 
-constexpr uint16_t HTTP_PORT = 80;
-// Brute-force guard for the 4-digit PIN: after MAX_PIN_FAILS wrong tries, refuse every
-// PIN for PIN_LOCK_MS.
-constexpr uint8_t MAX_PIN_FAILS = 5;
-constexpr uint32_t PIN_LOCK_MS = 60000;
-
-WebServer server(HTTP_PORT);
+WebServer server(80);
 bool started = false;
-uint8_t pin_fails = 0;
-uint32_t pin_locked_since_ms = 0;
-bool pin_locked = false;
+
+// lock the PIN for a minute after 5 wrong tries
+int wrong_pins = 0;
+uint32_t locked_at = 0;
 
 const char PAGE[] PROGMEM = R"HTML(<!doctype html>
 <html lang="en">
@@ -101,7 +64,6 @@ const char PAGE[] PROGMEM = R"HTML(<!doctype html>
     <label>PIN <input id="pin" type="password" inputmode="numeric" autocomplete="off" required></label>
     <button type="submit">Save</button>
   </form>
-  <p>The node stores the value at once and sends it to CoreIOT, which confirms it.</p>
 </fieldset>
 
 <button id="silence">Silence local alarm</button>
@@ -155,56 +117,27 @@ setInterval(poll, 2000);
 </html>
 )HTML";
 
-void send_json(int code, const String& body) {
-    server.sendHeader("Cache-Control", "no-store");
+void send_result(int code, bool ok, const char* msg) {
+    char body[128];
+    snprintf(body, sizeof(body), "{\"ok\":%s,\"message\":\"%s\"}", ok ? "true" : "false", msg);
     server.send(code, "application/json", body);
 }
 
-void send_result(int code, bool ok, const char* message) {
-    char body[160];
-    snprintf(body, sizeof(body), "{\"ok\":%s,\"message\":\"%s\"}", ok ? "true" : "false",
-             message);
-    send_json(code, body);
-}
-
-// Compare without stopping at the first wrong digit, so the time taken does not tell
-// how many leading digits were right.
-bool pin_matches(const String& given) {
-    const char* expected = WEB_PIN;
-    const size_t n = strlen(expected);
-    uint8_t diff = given.length() == n ? 0 : 1;
-    for (size_t i = 0; i < n; ++i) {
-        const char c = i < given.length() ? given[i] : 0;
-        diff |= static_cast<uint8_t>(c ^ expected[i]);
-    }
-    return diff == 0;
-}
-
-bool pin_is_locked() {
-    if (pin_locked && millis() - pin_locked_since_ms >= PIN_LOCK_MS) {
-        pin_locked = false;
-        pin_fails = 0;
-    }
-    return pin_locked;
-}
-
 void handle_root() {
-    server.sendHeader("Cache-Control", "no-store");
     server.send_P(200, "text/html; charset=utf-8", PAGE);
 }
 
 void handle_status() {
-    const NodeSnapshot s = node_snapshot();
+    NodeSnapshot s = node_snapshot();
+
+    // null when the DHT20 fails, same as on the serial line
     char temp[12] = "null";
     char hum[12] = "null";
-    if (s.sensor_ok && !isnan(s.temperature_c)) {
+    if (s.sensor_ok) {
         snprintf(temp, sizeof(temp), "%.1f", s.temperature_c);
-    }
-    if (s.sensor_ok && !isnan(s.humidity_pct)) {
         snprintf(hum, sizeof(hum), "%.1f", s.humidity_pct);
     }
-    const bool sta = wifi_link_sta_up();
-    const String sta_ip = sta ? WiFi.localIP().toString() : String("");
+    String ip = wifi_link_sta_up() ? WiFi.localIP().toString() : "";
 
     char body[640];
     snprintf(body, sizeof(body),
@@ -218,53 +151,41 @@ void handle_status() {
              s.door_open ? "true" : "false", s.sensor_ok ? "true" : "false", s.temp_max_c,
              s.temp_delay_s, s.door_max_s, s.local_alarm ? "true" : "false",
              s.alarm_silenced ? "true" : "false", s.config_pending ? "true" : "false",
-             wifi_link_state_name(), sta_ip.c_str(), wifi_link_channel(),
-             static_cast<unsigned long>(s.uptime_s), s.fw_build,
-             static_cast<unsigned long>(s.last_seq), static_cast<unsigned long>(s.espnow_ok),
-             static_cast<unsigned long>(s.espnow_failed));
-    send_json(200, body);
+             wifi_link_state_name(), ip.c_str(), wifi_link_channel(), (unsigned long)s.uptime_s,
+             s.fw_build, (unsigned long)s.last_seq, (unsigned long)s.espnow_ok,
+             (unsigned long)s.espnow_failed);
+    server.send(200, "application/json", body);
 }
 
 void handle_temp_max() {
-    if (pin_is_locked()) {
-        send_result(429, false, "Too many wrong PINs. Try again in a minute.");
-        return;
-    }
-    if (!pin_matches(server.arg("pin"))) {
-        if (++pin_fails >= MAX_PIN_FAILS) {
-            pin_locked = true;
-            pin_locked_since_ms = millis();
+    if (wrong_pins >= 5) {
+        if (millis() - locked_at < 60000) {
+            send_result(429, false, "Too many wrong PINs. Try again in a minute.");
+            return;
         }
-        Serial.printf("[web] wrong PIN (%u)\n", pin_fails);
+        wrong_pins = 0;
+    }
+    if (server.arg("pin") != WEB_PIN) {
+        wrong_pins++;
+        locked_at = millis();
         send_result(403, false, "Wrong PIN.");
         return;
     }
-    pin_fails = 0;
+    wrong_pins = 0;
 
-    const String raw = server.arg("temp_max");
-    char* end = nullptr;
-    const float value = strtof(raw.c_str(), &end);
-    if (raw.length() == 0 || end == raw.c_str() || *end != '\0' || isnan(value)) {
-        send_result(400, false, "temp_max must be a number.");
-        return;
-    }
-    // node_request_temp_max checks -30.0 .. 15.0 and only queues the change.
-    if (!node_request_temp_max(value)) {
-        send_result(400, false, "temp_max must be between -30.0 and 15.0 °C.");
+    float value = server.arg("temp_max").toFloat();
+    // node_api checks the range (-30 to 15) and the main loop sends the config report
+    if (server.arg("temp_max").length() == 0 || !node_request_temp_max(value)) {
+        send_result(400, false, "temp_max must be between -30.0 and 15.0.");
         return;
     }
     Serial.printf("[web] temp_max %.1f requested\n", value);
-    send_result(200, true, "Saved. Sent to CoreIOT for confirmation.");
+    send_result(200, true, "Saved. Waiting for CoreIOT to confirm.");
 }
 
 void handle_silence() {
     node_request_silence();
-    Serial.println("[web] alarm silenced");
     send_result(200, true, "Local alarm silenced.");
-}
-
-void handle_not_found() {
-    send_result(404, false, "Not found.");
 }
 
 }  // namespace
@@ -273,15 +194,15 @@ void web_server_start() {
     if (started) {
         return;
     }
-    wifi_link_init();  // no-op if main.cpp already started it; never touch the radio here
+    wifi_link_init();  // already running, but A's module says to call it
     server.on("/", HTTP_GET, handle_root);
     server.on("/api/status", HTTP_GET, handle_status);
     server.on("/api/temp_max", HTTP_POST, handle_temp_max);
     server.on("/api/silence", HTTP_POST, handle_silence);
-    server.onNotFound(handle_not_found);
+    server.onNotFound([]() { send_result(404, false, "Not found."); });
     server.begin();
     started = true;
-    Serial.printf("[web] http://%s/ (AP)\n", WiFi.softAPIP().toString().c_str());
+    Serial.printf("[web] http://%s/\n", WiFi.softAPIP().toString().c_str());
 }
 
 void web_server_tick() {
