@@ -85,6 +85,18 @@ def log_reading(record, timestamp_ms):
     _conn.commit()
 
 
+def readings_for(node_id, since_ms, until_ms=None):
+    """Logged readings for one node as (ts_s, temperature, door_open), oldest first."""
+    _require_db()
+    until_ms = until_ms if until_ms is not None else 2**62
+    rows = _conn.execute(
+        "SELECT ts_ms, temperature, door_open FROM readings "
+        "WHERE node_id = ? AND ts_ms >= ? AND ts_ms < ? ORDER BY ts_ms",
+        (node_id, int(since_ms), int(until_ms)),
+    ).fetchall()
+    return [(row["ts_ms"] / 1000.0, row["temperature"], bool(row["door_open"])) for row in rows]
+
+
 def enqueue_reading(device_name, values, timestamp_ms):
     """Store one telemetry point that could not be sent, with its original timestamp."""
     _require_db()

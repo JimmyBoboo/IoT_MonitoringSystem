@@ -56,6 +56,7 @@ class _CoreiotState:
         self.connected = set()  # sub-devices that got v1/gateway/connect
         self.fw_build = {}  # last fw_build published as a client attribute
         self.offline_unsent = set()  # went silent while the link was down
+        self.last_ai = time.time()  # first AI window 10 min after start
 
 
 def main():
@@ -64,6 +65,9 @@ def main():
     nodes = serial_reader.load_nodes(args.nodes)
     buffer.open_db(args.db)
     events.open_db(args.db, nodes)
+    for info in nodes.values():
+        if not anomaly.load(info["device_name"]):
+            print(f"no AI model for {info['device_name']} yet (python -m gateway.train_anomaly)", flush=True)
     panel.seed_nodes(nodes)
     _start_panel(args.panel_host, args.panel_port)
     state = _CoreiotState(_connect_mqtt())
@@ -80,6 +84,7 @@ def main():
             command_router.tick()
             _check_liveness(nodes, state)
             _check_link(state)
+            _check_anomaly(nodes, state)
     except KeyboardInterrupt:
         print("stopped", flush=True)
     finally:
@@ -322,6 +327,31 @@ def _upload_backlog():
     left = buffer.pending_count()
     if left == 0:
         print("backfill done", flush=True)
+
+
+def _check_anomaly(nodes, state):
+    """T09: score the last 10 minutes of each unit, once per window."""
+    now_s = time.time()
+    if now_s - state.last_ai < anomaly.WINDOW_S:
+        return
+    state.last_ai = now_s
+    for node_id, info in nodes.items():
+        name = info["device_name"]
+        rows = buffer.readings_for(node_id, (now_s - anomaly.WINDOW_S) * 1000)
+        result = anomaly.score_window(name, rows)
+        if result is None:
+            continue
+        score, ai_event = result
+        print(f"ai {name} anomaly_score={score} ai_event={ai_event}", flush=True)
+        events.check_ai(node_id, ai_event, score, now_s)
+        if not state.mqtt_ok:
+            continue
+        # RuleChain treats "none" as a normal window
+        values = {"anomaly_score": score, "ai_event": ai_event or "none"}
+        try:
+            coreiot_client.publish_telemetry(name, values, timestamp_ms=int(now_s * 1000))
+        except Exception:
+            buffer.enqueue_reading(name, values, int(now_s * 1000))
 
 
 def _connect_mqtt():
