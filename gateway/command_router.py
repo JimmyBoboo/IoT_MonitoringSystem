@@ -23,6 +23,8 @@ import queue
 import threading
 import time
 
+from gateway import events
+
 COMMANDS = ("set_config", "silence_alarm", "start_ota", "ping")
 CONFIG_KEYS = ("temp_max", "temp_delay_s", "door_max_s")
 OTA_KEYS = ("fw_title", "fw_version")
@@ -285,6 +287,7 @@ def _drain_inbox():
 
 def _handle_attributes(node_id, data):
     fields = {key: data[key] for key in CONFIG_KEYS if data.get(key) is not None}
+    events.set_delays(node_id, fields.get("temp_delay_s"), fields.get("door_max_s"))
     if fields:
         submit(node_id, "set_config", **fields)
     if data.get("fw_title") is not None or data.get("fw_version") is not None:

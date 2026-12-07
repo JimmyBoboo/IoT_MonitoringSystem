@@ -31,7 +31,7 @@ _PAGE = """<!doctype html>
 </head>
 <body>
   <h1>Cold units</h1>
-  <p>Latest values on this gateway. The page refreshes every 5 seconds.</p>
+  <p>Latest values on this gateway. The page refreshes every 5 seconds. <a href="/events">Events</a></p>
   <table>
     <thead>
       <tr>

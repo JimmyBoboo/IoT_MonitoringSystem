@@ -63,6 +63,7 @@ def main():
     args = _parse_args()
     nodes = serial_reader.load_nodes(args.nodes)
     buffer.open_db(args.db)
+    events.open_db(args.db, nodes)
     panel.seed_nodes(nodes)
     _start_panel(args.panel_host, args.panel_port)
     state = _CoreiotState(_connect_mqtt())
@@ -140,6 +141,7 @@ def _handle_line(line, nodes, state):
     if kind in serial_reader.READING_TYPES:
         buffer.log_reading(record, timestamp_ms)
         panel.update_reading(record, now_s)
+        events.check_reading(record, now_s)
         _publish_reading(record, timestamp_ms, state)
     elif kind == "ack":
         print(
@@ -249,6 +251,7 @@ def _check_liveness(nodes, state):
         if info is None:
             continue
         name = info["device_name"]
+        events.node_offline(node_id, now_s)
         state.connected.discard(name)
         state.fw_build.pop(name, None)
         print(f"{name} silent for {liveness.OFFLINE_AFTER_S} s", flush=True)
@@ -344,6 +347,7 @@ def _connect_mqtt():
 
 def _start_panel(host, port):
     app = panel.create_app()
+    events.register(app)
 
     def serve():
         try:
