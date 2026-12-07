@@ -1,6 +1,8 @@
 """T08, FR4, FR5. One paho-mqtt connection with the gateway token.
 
-Topics, to be confirmed on CoreIOT:
+Topics, confirmed against the ThingsBoard Gateway MQTT API. Probe them on
+CoreIOT before relying on a live dashboard:
+
   v1/gateway/connect
   v1/gateway/disconnect
   v1/gateway/telemetry
@@ -8,27 +10,125 @@ Topics, to be confirmed on CoreIOT:
   v1/gateway/rpc
 """
 
+import json
+import os
+import threading
 
-def connect():
-    """TODO: connect to app.coreiot.io:1883 with the gateway access token."""
-    raise NotImplementedError("coreiot_client.connect is not implemented")
+import paho.mqtt.client as mqtt
+
+TOPIC_CONNECT = "v1/gateway/connect"
+TOPIC_DISCONNECT = "v1/gateway/disconnect"
+TOPIC_TELEMETRY = "v1/gateway/telemetry"
+TOPIC_ATTRIBUTES = "v1/gateway/attributes"
+TOPIC_RPC = "v1/gateway/rpc"
+
+DEVICE_TYPE = "cold-unit"
+
+_client = None
+_connected = threading.Event()
+_connect_error = None
+_inbox_lock = threading.Lock()
+_last_attributes = None
+_last_rpc = None
+
+
+def connect(host=None, port=None, token=None):
+    """Connect to CoreIOT with the gateway access token and subscribe."""
+    global _client, _connect_error
+    host = host or os.environ.get("COREIOT_HOST", "app.coreiot.io")
+    port = int(port or os.environ.get("COREIOT_PORT", "1883"))
+    token = token if token is not None else os.environ.get("GATEWAY_TOKEN", "")
+    if not token or token == "replace-me":
+        raise RuntimeError("GATEWAY_TOKEN is not set")
+
+    _connected.clear()
+    _connect_error = None
+    client = mqtt.Client(
+        mqtt.CallbackAPIVersion.VERSION2,
+        client_id=f"cold-gateway-{os.getpid()}",
+    )
+    client.username_pw_set(token)
+    client.on_connect = _on_connect
+    client.on_message = _on_message
+    client.connect(host, port, keepalive=60)
+    client.loop_start()
+    _client = client
+    try:
+        if not _connected.wait(10):
+            raise TimeoutError(f"no CONNACK from {host}:{port} within 10 s")
+        if _connect_error:
+            raise ConnectionError(_connect_error)
+    except Exception:
+        client.loop_stop()
+        client.disconnect()
+        _client = None
+        raise
+    return client
 
 
 def publish_telemetry(device_name, values, timestamp_ms=None):
-    """TODO: publish telemetry keyed by device name. Keep timestamp_ms when set."""
-    raise NotImplementedError("coreiot_client.publish_telemetry is not implemented")
+    """Publish telemetry keyed by device name. Keep timestamp_ms when set."""
+    point = {"values": values}
+    if timestamp_ms is not None:
+        point["ts"] = int(timestamp_ms)
+    _publish(TOPIC_TELEMETRY, {device_name: [point]})
 
 
 def publish_client_attributes(device_name, attributes):
-    """TODO: publish temp_max_req, fw_build, and fw_state for one node."""
-    raise NotImplementedError("coreiot_client.publish_client_attributes is not implemented")
+    """Publish temp_max_req, fw_build, and fw_state for one node."""
+    _publish(TOPIC_ATTRIBUTES, {device_name: attributes})
 
 
 def publish_connect(device_name):
-    """TODO: mark a sub-device online."""
-    raise NotImplementedError("coreiot_client.publish_connect is not implemented")
+    """Mark a sub-device online."""
+    _publish(TOPIC_CONNECT, {"device": device_name, "type": DEVICE_TYPE})
 
 
 def publish_disconnect(device_name):
-    """TODO: mark a sub-device offline."""
-    raise NotImplementedError("coreiot_client.publish_disconnect is not implemented")
+    """Mark a sub-device offline."""
+    _publish(TOPIC_DISCONNECT, {"device": device_name})
+
+
+def last_attributes():
+    """Return the last shared-attribute payload, or None."""
+    with _inbox_lock:
+        return _last_attributes
+
+
+def last_rpc():
+    """Return the last RPC payload, or None."""
+    with _inbox_lock:
+        return _last_rpc
+
+
+def _on_connect(client, userdata, flags, reason_code, properties):
+    global _connect_error
+    print(f"CONNACK {reason_code}", flush=True)
+    if reason_code == 0:
+        client.subscribe(TOPIC_ATTRIBUTES)
+        client.subscribe(TOPIC_RPC)
+        _connected.set()
+        return
+    _connect_error = f"CONNACK rejected: {reason_code}"
+    _connected.set()
+
+
+def _on_message(client, userdata, message):
+    global _last_attributes, _last_rpc
+    payload = message.payload.decode("utf-8", errors="replace")
+    print(f"{message.topic} {payload}", flush=True)
+    with _inbox_lock:
+        if message.topic == TOPIC_ATTRIBUTES:
+            _last_attributes = payload
+        elif message.topic == TOPIC_RPC:
+            _last_rpc = payload
+
+
+def _publish(topic, payload):
+    if _client is None:
+        raise RuntimeError("coreiot_client.connect has not been called")
+    data = json.dumps(payload, separators=(",", ":"))
+    info = _client.publish(topic, data, qos=1)
+    info.wait_for_publish(timeout=10)
+    if info.rc != mqtt.MQTT_ERR_SUCCESS:
+        raise RuntimeError(f"publish {topic} failed: {mqtt.error_string(info.rc)}")
