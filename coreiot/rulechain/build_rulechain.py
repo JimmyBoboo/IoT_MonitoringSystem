@@ -97,7 +97,6 @@ def create_alarm(alarm_type, severity, details):
         "propagate": False,
         "relationTypes": [],
         "propagateToOwner": False,
-        "propagateToOwnerHierarchy": False,
         "propagateToTenant": False,
         "dynamicSeverity": False,
     })

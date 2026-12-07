@@ -164,7 +164,6 @@
           "propagate": false,
           "relationTypes": [],
           "propagateToOwner": false,
-          "propagateToOwnerHierarchy": false,
           "propagateToTenant": false,
           "dynamicSeverity": false
         }
@@ -260,7 +259,6 @@
           "propagate": false,
           "relationTypes": [],
           "propagateToOwner": false,
-          "propagateToOwnerHierarchy": false,
           "propagateToTenant": false,
           "dynamicSeverity": false
         }
@@ -340,7 +338,6 @@
           "propagate": false,
           "relationTypes": [],
           "propagateToOwner": false,
-          "propagateToOwnerHierarchy": false,
           "propagateToTenant": false,
           "dynamicSeverity": false
         }
@@ -437,7 +434,6 @@
           "propagate": false,
           "relationTypes": [],
           "propagateToOwner": false,
-          "propagateToOwnerHierarchy": false,
           "propagateToTenant": false,
           "dynamicSeverity": false
         }
