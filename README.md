@@ -2,7 +2,7 @@
 
 A course project for Internet of Things, HCMUT, Semester 261 (2026–2027). Two USB-powered ESP32-S3 nodes (YoloUNO) watch the temperature, humidity, and door of a refrigerator and a freezer. They send readings over ESP-NOW to a receiver board. A Python gateway on a PC publishes those readings to CoreIOT, runs anomaly detection, and sends commands back to the nodes.
 
-This repository is a **skeleton**. The folders, module names, and message format from Tech Spec v2 are in place. The behaviour is not built yet. Nothing here connects to CoreIOT, drives a sensor, or trains a model.
+**Status (6 December 2026).** Member A's part is implemented and host-tested: node and receiver firmware (FR1, FR12, T06, WiFi channel lock, T14) and the CoreIOT rule chain with Telegram alerts (T12, T13). It still needs testing on the boards and on CoreIOT (`docs/tests/member-a-tests.md`). Member B's part (gateway, node web page, dashboards, AI, event page) is still a skeleton.
 
 Staff should be alerted within one minute after a temperature or door problem passes its delay window. Every claimed technology element has to be shown in a demo video. Target delivery is 10 December 2026, before 11 December.
 
@@ -60,45 +60,50 @@ Out of scope: compressor control, battery power, RS485/Modbus, certified food-sa
 ## Repository layout
 
 ```text
-docs/message-format.md     Frozen section 6 contract
-firmware/node/             Sensor node (PlatformIO, Arduino, ESP32-S3)
-firmware/receiver/         ESP-NOW receiver, USB serial, no decisions of its own
-gateway/                   Python gateway modules (not wired to a broker yet)
-simulator/serial_sim.py    Prints a few example serial lines
+docs/message-format.md        Frozen section 6 contract + Member A extensions (serial lines, rules)
+docs/coreiot/                 RuleChain + Telegram alerts setup (T12, T13), OTA guide (T14)
+docs/tests/member-a-tests.md  Bring-up order, TC2, TC3, TC4, TC8, TC9, 24-hour run
+docs/report/                  Report drafts (Member A: chapters 2 and 5, own parts of 3-4)
+docs/demo/shot-list.md        One clip per graded element for the demo video
+firmware/common/include/      protocol.h (one shared copy) and mini_json.h
+firmware/node/                Sensor node (PlatformIO, Arduino, ESP32-S3)
+firmware/receiver/            ESP-NOW receiver, USB serial, no decisions of its own
+firmware/test_host/           Host tests of the firmware logic with Arduino/ESP-IDF mocks
+coreiot/rulechain/            Importable "Cold Unit" rule chain, its scripts and offline test
+gateway/                      Python gateway modules (Member B)
+simulator/serial_sim.py       Prints a few example serial lines
+tools/                        CoreIOT test device, receiver logger, TC2 loss analyser
 ```
 
-The packed structs live in `firmware/node/include/protocol.h` and `firmware/receiver/include/protocol.h`. They must stay identical to `docs/message-format.md`.
+The packed structs live in `firmware/common/include/protocol.h`. Both firmware projects include it (`-I ../common/include`), so the node and the receiver cannot drift apart. It must stay identical to `docs/message-format.md`.
 
-## What this skeleton contains
+## What is implemented
 
-- The message format: `node_msg_t` (20 bytes), `node_cmd_t` (12 bytes), the JSON lines, the CoreIOT keys, and the Gateway API topic names.
-- PlatformIO projects for the node and the receiver. Each source file names the requirement it will implement. Function bodies are empty.
-- Gateway modules with the names from spec section 7.3–7.5. Calling them raises `NotImplementedError`. `gateway/app.py` imports them and exits.
-- `gateway/nodes.yaml` with `fridge-1` and `freezer-1`.
-- Example files for secrets: `firmware/node/include/secrets.h.example` and `gateway/.env.example`.
-- A simulator that prints three example telemetry lines and stops. It does not simulate faults, buffering, or CoreIOT.
+**Member A (devices and alerts)**
+- Node firmware: non-blocking DHT20 driver with CRC check; reed switch with interrupt and 50 ms debounce; telemetry every 30 s (every 5 s while over the limit or the door is open); door events at once; local LED/buzzer alarm with the same delay rules as CoreIOT; thresholds in flash; command handling with acks (`ok:false` for refused commands) and duplicate protection; local threshold changes kept pending in flash and re-reported until CoreIOT confirms them; BOOT button and a serial console (`help`).
+- Encrypted ESP-NOW with random 128-bit hex keys (one PMK, one LMK per node) and up to 3 retries; both ends check sender and destination MACs; the receiver allow-lists the node MACs, adds RSSI, and bridges to USB serial in both directions.
+- WiFi in AP+STA locked to `WIFI_CHANNEL`, connecting without scanning, AP-only fallback after 10 s, and a guard against a router on the wrong channel.
+- OTA from CoreIOT over HTTP, or HTTPS with certificate check, with the node's own token; SHA-256/MD5 check; no downgrade; `fw_state` reporting; confirmation on the first ESP-NOW delivery; rollback (bootloader or software fallback).
+- `node_api.h` for Member B's web page: `node_snapshot()`, `node_request_temp_max()`, `node_request_silence()`.
+- Rule chain "Cold Unit": `HighTemperature`, `DoorOpen`, `AnomalyDetected`, `NodeOffline` (gateway `node_online` + CoreIOT inactivity), threshold sync, Telegram notifications; replayed `backfill` readings never raise alarms.
+- Tools for TC2 and the 24-hour log, a Lab 1 style CoreIOT test device, the test plan, report drafts, and a Vietnamese step-by-step guide (`docs/HUONG_DAN_OWNER_A.md`).
 
-See the format in action:
-
-```bash
-python simulator/serial_sim.py
-```
-
-The gateway is not runnable beyond the exit notice:
+**Member B (gateway and interfaces)**: still the skeleton. Gateway modules raise `NotImplementedError`; `gateway/app.py` imports them and exits. `web_server.cpp` is a stub and can now use `node_api.h`.
 
 ```bash
-python -m gateway.app
+python simulator/serial_sim.py      # example serial lines
+python -m gateway.app               # exits with a notice until Member B's runtime exists
 ```
 
 ## What is still missing
 
-Dates are the build calendar. None of the items below are done.
+Dates are the build calendar. Items marked **(A: code done)** are implemented and host-tested but not yet run on the boards or on CoreIOT.
 
-**3 December.** One node publishes straight to CoreIOT (Lab 1 style), with the first RuleChain alarm and notification. Device profile `cold-unit`, one dashboard template, and a first dashboard. Gateway reads serial lines (real or simulated) and publishes telemetry. Gateway API topics checked against CoreIOT. T15 question sent to the lecturer.
+**3 December.** One node publishes straight to CoreIOT (Lab 1 style), with the first RuleChain alarm and notification (A: code done; `tools/coreiot_device_sim.py` plays the Lab 1 device). Device profile `cold-unit`, one dashboard template, and a first dashboard. Gateway reads serial lines (real or simulated) and publishes telemetry. Gateway API topics checked against CoreIOT. T15 question sent to the lecturer.
 
-**4–5 December.** Encrypted ESP-NOW between both nodes and the receiver, MAC allow-list, up to 3 retries. Gateway connected to CoreIOT with telemetry and attribute updates, and a local-panel skeleton. Fixed-channel WiFi (`WiFi.begin(ssid, pass, channel, bssid)`) and access-point fallback on the same channel. First OTA test on one node: download with the node's own token, write the inactive partition, confirm after the first successful ESP-NOW send, otherwise roll back. End to end path: node, receiver, gateway, dashboard. Start a 24-hour log on the evening of 4 December so training data exists on 8 December.
+**4–5 December.** Encrypted ESP-NOW between both nodes and the receiver, MAC allow-list, up to 3 retries (A: code done). Gateway connected to CoreIOT with telemetry and attribute updates, and a local-panel skeleton. Fixed-channel WiFi (`WiFi.begin(ssid, pass, channel, bssid)`) and access-point fallback on the same channel (A: code done). First OTA test on one node: download with the node's own token, write the inactive partition, confirm after the first successful ESP-NOW send, otherwise roll back (A: code done). End to end path: node, receiver, gateway, dashboard. Start a 24-hour log on the evening of 4 December so training data exists on 8 December.
 
-**6–7 December.** RuleChain threshold sync (`temp_max_req` from −30 to 15 °C saved as shared `temp_max`) and the `DoorOpen` alarm. Gateway relays `start_ota`. Node web page with a PIN and a config report (`msg_type` 3). Command router that waits for the matching `cmd_seq` and retries once. SQLite buffer that keeps original timestamps. Local panel that still works with no internet. The same threshold shown on the node, the panel, and CoreIOT.
+**6–7 December.** RuleChain threshold sync (`temp_max_req` from −30 to 15 °C saved as shared `temp_max`) and the `DoorOpen` alarm (A: code done). Gateway relays `start_ota`. Node web page with a PIN and a config report (`msg_type` 3). Command router that waits for the matching `cmd_seq` and retries once. SQLite buffer that keeps original timestamps. Local panel that still works with no internet. The same threshold shown on the node, the panel, and CoreIOT.
 
 **8–9 December.** Isolation Forest per unit (T09) on 10-minute windows: mean, slope, recovery time after the door closes, number and length of door openings, and deviation from the same hour's average. Output `anomaly_score` (0–1) and `ai_event` (`slow_recovery` or `unusual_door_pattern`), compared with a z-score baseline. Separate event page (N06) with start, end, unit, type, peak, and CSV export. Test cases TC1–TC10 and a 5–10 minute demo video with one clip per element T06–T14 and N06.
 
@@ -108,24 +113,26 @@ Also not in this repository: CoreIOT tokens, WiFi credentials, board MAC address
 
 ## Reused course material
 
-The report must say what was reused. Planned reuse, not copied into this skeleton yet:
+The report must say what was reused:
 
-- DHT20 driver and project layout from Lab 3.
-- AP/STA web server and state machine from Lab 4.
-- paho-mqtt client pattern from Lab 1.
+- Lab 3: DHT20 wiring (I2C on GPIO 11/12, address 0x38) and the read-temperature/read-humidity flow. The driver in `firmware/node/src/dht20.cpp` is written by the group from the Aosong datasheet (non-blocking, with CRC), because the Lab 3 driver blocks for 80 ms on each read.
+- Lab 4: the AP/STA state machine idea (10 s timeout, AP fallback) in `wifi_link.cpp`; the web server itself is Member B's.
+- Lab 1: the paho-mqtt 2.x device pattern in `tools/coreiot_device_sim.py` (and Member B's gateway).
+- Lab 2: on-board LED on GPIO 48 and the `yolo_uno` board setup.
 
 Everything else is written by the group.
 
 ## Firmware toolchain
 
-Arduino framework via PlatformIO. Each firmware folder is its own project:
+Arduino framework via PlatformIO. Each firmware folder is its own project. Copy `include/secrets.h.example` to `include/secrets.h` in each folder first (gitignored).
 
 ```bash
-cd firmware/node
-pio run
-
-cd firmware/receiver
-pio run
+cd firmware/receiver && pio run -e receiver -t upload
+cd firmware/node     && pio run -e node -t upload && pio device monitor   # type "help"
 ```
 
-`board = esp32-s3-devkitc-1` is a placeholder. Change it if the YoloUNO board definition differs. Python dependencies for the later gateway work are listed in `gateway/requirements.txt` and are not required to print the sample serial lines.
+The toolchain is pinned to pioarduino 54.03.21-2 (Arduino-ESP32 3.2.x, ESP-IDF 5.4), so both members build with the same versions. Environments: `node` / `receiver` use the generic `esp32-s3-devkitc-1` definition with the 8 MB layout (`default_8MB.csv`, two OTA slots), and build out of the box. `node_yolo` / `receiver_yolo` use the course board (`board = yolo_uno`): copy `boards/yolo_uno.json` from the Lab 2/3 template into the project first. Both set `ARDUINO_USB_CDC_ON_BOOT=1`, so `Serial` uses the YoloUNO USB-C port, as in the labs. `node_ota_v2` and `node_ota_rollback` build the OTA test images (see `docs/coreiot/ota-guide.md`).
+
+Host tests (no board needed): `firmware/test_host/run_tests.sh`. Rule chain test: `cd coreiot/rulechain && node test_rulechain.js`.
+
+Python dependencies for the gateway work are listed in `gateway/requirements.txt`. The tools need `paho-mqtt>=2.0` and `pyserial`.

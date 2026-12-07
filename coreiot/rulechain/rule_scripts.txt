@@ -1,0 +1,400 @@
+// All script bodies of the "Cold Unit" rule chain (T12, T13), one section per script.
+// build_rulechain.py cuts this file at the ===== lines and puts each body into its rule node.
+// Every script exists twice: .tbel (used) and .js (spare, if CoreIOT refuses TBEL).
+// Edit here, then run: python build_rulechain.py
+
+// ===== ai_switch.tbel =====
+// Switch: the gateway (T09) sends anomaly_score every window and ai_event when the
+// score passes its cut-off. Relations: "Anomaly", "No anomaly".
+if (msg.ai_event != null && msg.ai_event != "" && msg.ai_event != "none") {
+    return ["Anomaly"];
+}
+if (msg.anomaly_score != null) {
+    return ["No anomaly"];
+}
+return [];
+
+// ===== ai_switch.js =====
+// Switch: the gateway (T09) sends anomaly_score every window and ai_event when the
+// score passes its cut-off. Relations: "Anomaly", "No anomaly".
+if (msg.ai_event && msg.ai_event !== "none") {
+    return ["Anomaly"];
+}
+if (msg.anomaly_score !== null && msg.anomaly_score !== undefined) {
+    return ["No anomaly"];
+}
+return [];
+
+// ===== details_ai.tbel =====
+var details = {};
+details.ai_event = msg.ai_event;
+details.anomaly_score = msg.anomaly_score;
+return details;
+
+// ===== details_ai.js =====
+var details = {};
+details.ai_event = msg.ai_event;
+details.anomaly_score = msg.anomaly_score;
+return details;
+
+// ===== details_door.tbel =====
+// Alarm details for DoorOpen.
+var details = {};
+details.door_max_s = metadata.shared_door_max_s;
+if (details.door_max_s == null) {
+    details.door_max_s = 20;
+}
+details.door_since = metadata.ss_door_since;
+return details;
+
+// ===== details_door.js =====
+// Alarm details for DoorOpen.
+var details = {};
+details.door_max_s = metadata.shared_door_max_s || 20;
+details.door_since = metadata.ss_door_since;
+return details;
+
+// ===== details_empty.tbel =====
+var details = {};
+return details;
+
+// ===== details_empty.js =====
+var details = {};
+return details;
+
+// ===== details_temp.tbel =====
+// Alarm details for HighTemperature. Same defaults as temp_switch when an attribute is missing.
+var details = {};
+details.temperature = msg.temperature;
+details.temp_max = metadata.shared_temp_max;
+if (details.temp_max == null) {
+    details.temp_max = 5.0;
+    if (metadata.deviceName == "freezer-1") {
+        details.temp_max = -15.0;
+    }
+}
+details.temp_delay_s = metadata.shared_temp_delay_s;
+if (details.temp_delay_s == null) {
+    details.temp_delay_s = 15;
+}
+details.breach_since = metadata.ss_breach_since;
+return details;
+
+// ===== details_temp.js =====
+// Alarm details for HighTemperature. Same defaults as temp_switch when an attribute is missing.
+var details = {};
+details.temperature = msg.temperature;
+details.temp_max = metadata.shared_temp_max || (metadata.deviceName === "freezer-1" ? -15.0 : 5.0);
+details.temp_delay_s = metadata.shared_temp_delay_s || 15;
+details.breach_since = metadata.ss_breach_since;
+return details;
+
+// ===== door_switch.tbel =====
+// Switch: evaluate door_open against door_max_s.
+// Relations: "Door opened", "Alarm", "Door closed", "Closed".
+// Buffered readings replayed by the gateway after an outage carry backfill:true. They are
+// stored as history but must not raise live alarms or move the breach timers.
+if (msg.backfill == true || metadata.backfill == "true") {
+    return [];
+}
+if (msg.door_open == null) {
+    return [];
+}
+var maxS = 20.0;
+if (metadata.shared_door_max_s != null) {
+    maxS = parseDouble(metadata.shared_door_max_s);
+}
+var since = 0.0;
+if (metadata.ss_door_since != null) {
+    since = parseDouble(metadata.ss_door_since);
+}
+var now = parseDouble(metadata.ts);
+if (since > 0 && now < since) {
+    return [];  // older than the running breach: arrived out of order
+}
+var open = ("" + msg.door_open) == "true";
+if (open) {
+    if (since <= 0) {
+        return ["Door opened"];
+    }
+    if (now - since >= maxS * 1000.0) {
+        return ["Alarm"];
+    }
+    return [];
+}
+if (since > 0) {
+    return ["Door closed"];
+}
+return ["Closed"];
+
+// ===== door_switch.js =====
+// Switch: evaluate door_open against door_max_s.
+// Relations: "Door opened", "Alarm", "Door closed", "Closed".
+// Buffered readings replayed by the gateway carry backfill:true: history only, no alarms.
+if (msg.backfill === true || metadata.backfill === "true") {
+    return [];
+}
+if (msg.door_open === null || msg.door_open === undefined) {
+    return [];
+}
+var maxS = metadata.shared_door_max_s ? parseFloat(metadata.shared_door_max_s) : 20.0;
+var since = metadata.ss_door_since ? parseFloat(metadata.ss_door_since) : 0;
+var now = parseFloat(metadata.ts);
+if (since > 0 && now < since) {
+    return [];  // older than the running breach: arrived out of order
+}
+var open = String(msg.door_open) === "true";
+if (open) {
+    if (since <= 0) {
+        return ["Door opened"];
+    }
+    if (now - since >= maxS * 1000) {
+        return ["Alarm"];
+    }
+    return [];
+}
+if (since > 0) {
+    return ["Door closed"];
+}
+return ["Closed"];
+
+// ===== liveness_switch.tbel =====
+// Switch: the gateway's liveness check (90 s without data) sends node_online false/true
+// as telemetry. This alarms on time even if CoreIOT's own inactivity check runs late.
+// Relations: "Offline", "Online".
+if (msg.node_online == null) {
+    return [];
+}
+if (("" + msg.node_online) == "false") {
+    return ["Offline"];
+}
+return ["Online"];
+
+// ===== liveness_switch.js =====
+// Switch: gateway liveness (node_online false/true). Relations: "Offline", "Online".
+if (msg.node_online === null || msg.node_online === undefined) {
+    return [];
+}
+return String(msg.node_online) === "false" ? ["Offline"] : ["Online"];
+
+// ===== reset_breach_since.tbel =====
+// Transform: the breach is over, reset server attribute breach_since to 0.
+var out = {"breach_since": 0};
+return {msg: out, metadata: metadata, msgType: "POST_ATTRIBUTES_REQUEST"};
+
+// ===== reset_breach_since.js =====
+// Transform: the breach is over, reset server attribute breach_since to 0.
+var out = {"breach_since": 0};
+return {msg: out, metadata: metadata, msgType: "POST_ATTRIBUTES_REQUEST"};
+
+// ===== reset_door_since.tbel =====
+// Transform: the breach is over, reset server attribute door_since to 0.
+var out = {"door_since": 0};
+return {msg: out, metadata: metadata, msgType: "POST_ATTRIBUTES_REQUEST"};
+
+// ===== reset_door_since.js =====
+// Transform: the breach is over, reset server attribute door_since to 0.
+var out = {"door_since": 0};
+return {msg: out, metadata: metadata, msgType: "POST_ATTRIBUTES_REQUEST"};
+
+// ===== set_breach_since.tbel =====
+// Transform: remember when the breach started, as server attribute breach_since (ms).
+var out = {"breach_since": parseDouble(metadata.ts)};
+return {msg: out, metadata: metadata, msgType: "POST_ATTRIBUTES_REQUEST"};
+
+// ===== set_breach_since.js =====
+// Transform: remember when the breach started, as server attribute breach_since (ms).
+var out = {"breach_since": parseFloat(metadata.ts)};
+return {msg: out, metadata: metadata, msgType: "POST_ATTRIBUTES_REQUEST"};
+
+// ===== set_door_since.tbel =====
+// Transform: remember when the breach started, as server attribute door_since (ms).
+var out = {"door_since": parseDouble(metadata.ts)};
+return {msg: out, metadata: metadata, msgType: "POST_ATTRIBUTES_REQUEST"};
+
+// ===== set_door_since.js =====
+// Transform: remember when the breach started, as server attribute door_since (ms).
+var out = {"door_since": parseFloat(metadata.ts)};
+return {msg: out, metadata: metadata, msgType: "POST_ATTRIBUTES_REQUEST"};
+
+// ===== sync_filter.tbel =====
+// Filter: a local threshold change (node web page or gateway panel) arrives as client
+// attribute temp_max_req. Accept it only inside the range the node also enforces.
+if (msg.temp_max_req == null) {
+    return false;
+}
+var v = parseDouble("" + msg.temp_max_req);
+return v >= -30.0 && v <= 15.0;
+
+// ===== sync_filter.js =====
+// Filter: accept temp_max_req only inside -30 .. 15 degC (same range as the node).
+if (msg.temp_max_req === null || msg.temp_max_req === undefined) {
+    return false;
+}
+var v = parseFloat(msg.temp_max_req);
+return !isNaN(v) && v >= -30 && v <= 15;
+
+// ===== sync_transform.tbel =====
+// Transform: temp_max_req -> shared attribute temp_max (the source of truth).
+// CoreIOT then pushes temp_max to the gateway, which sends set_config to the node.
+var v = toFixed(parseDouble("" + msg.temp_max_req), 1);
+return {msg: {"temp_max": v}, metadata: metadata, msgType: "POST_ATTRIBUTES_REQUEST"};
+
+// ===== sync_transform.js =====
+// Transform: temp_max_req -> shared attribute temp_max (the source of truth).
+var v = Math.round(parseFloat(msg.temp_max_req) * 10) / 10;
+return {msg: {"temp_max": v}, metadata: metadata, msgType: "POST_ATTRIBUTES_REQUEST"};
+
+// ===== telegram_cleared.tbel =====
+// Transform: alarm cleared -> Telegram sendMessage body.
+var text = "CLEARED " + msg.type + " on " + metadata.deviceName;
+if (msg.clearTs != null && msg.startTs != null) {
+    var secs = toFixed((parseDouble("" + msg.clearTs) - parseDouble("" + msg.startTs)) / 1000.0, 1);
+    text = text + " after " + secs + " s";
+}
+return {msg: {"chat_id": "TELEGRAM_CHAT_ID", "text": text}, metadata: metadata, msgType: msgType};
+
+// ===== telegram_cleared.js =====
+// Transform: alarm cleared -> Telegram sendMessage body.
+var text = "CLEARED " + msg.type + " on " + metadata.deviceName;
+if (msg.clearTs && msg.startTs) {
+    text += " after " + ((Number(msg.clearTs) - Number(msg.startTs)) / 1000).toFixed(1) + " s";
+}
+return {msg: {"chat_id": "TELEGRAM_CHAT_ID", "text": text}, metadata: metadata, msgType: msgType};
+
+// ===== telegram_raised.tbel =====
+// Transform: alarm created -> Telegram sendMessage body. msg is the alarm (T13).
+// Replace TELEGRAM_CHAT_ID (build_rulechain.py --chat-id does it for you).
+var d = msg.details;
+var name = metadata.deviceName;
+var text = "ALARM " + msg.type + " on " + name;
+if (msg.type == "HighTemperature" && d != null) {
+    text = text + "\nTemperature " + d.temperature + " C, limit " + d.temp_max + " C";
+    if (d.breach_since != null) {
+        var secs = toFixed((parseDouble("" + msg.createdTime) - parseDouble("" + d.breach_since)) / 1000.0, 1);
+        text = text + "\nAbove the limit for " + secs + " s (delay " + d.temp_delay_s + " s)";
+    }
+}
+if (msg.type == "DoorOpen" && d != null && d.door_since != null) {
+    var open = toFixed((parseDouble("" + msg.createdTime) - parseDouble("" + d.door_since)) / 1000.0, 1);
+    text = text + "\nDoor open for " + open + " s (limit " + d.door_max_s + " s)";
+}
+if (msg.type == "AnomalyDetected" && d != null) {
+    text = text + "\nAI event " + d.ai_event + ", score " + d.anomaly_score;
+}
+if (msg.type == "NodeOffline") {
+    text = text + "\nNo data from this unit. Check power and the receiver.";
+}
+return {msg: {"chat_id": "TELEGRAM_CHAT_ID", "text": text}, metadata: metadata, msgType: msgType};
+
+// ===== telegram_raised.js =====
+// Transform: alarm created -> Telegram sendMessage body. msg is the alarm (T13).
+var d = msg.details || {};
+var name = metadata.deviceName;
+var text = "ALARM " + msg.type + " on " + name;
+if (msg.type === "HighTemperature") {
+    text += "\nTemperature " + d.temperature + " C, limit " + d.temp_max + " C";
+    if (d.breach_since) {
+        var secs = ((Number(msg.createdTime) - Number(d.breach_since)) / 1000).toFixed(1);
+        text += "\nAbove the limit for " + secs + " s (delay " + d.temp_delay_s + " s)";
+    }
+}
+if (msg.type === "DoorOpen" && d.door_since) {
+    var open = ((Number(msg.createdTime) - Number(d.door_since)) / 1000).toFixed(1);
+    text += "\nDoor open for " + open + " s (limit " + d.door_max_s + " s)";
+}
+if (msg.type === "AnomalyDetected") {
+    text += "\nAI event " + d.ai_event + ", score " + d.anomaly_score;
+}
+if (msg.type === "NodeOffline") {
+    text += "\nNo data from this unit. Check power and the receiver.";
+}
+return {msg: {"chat_id": "TELEGRAM_CHAT_ID", "text": text}, metadata: metadata, msgType: msgType};
+
+// ===== temp_switch.tbel =====
+// Switch: evaluate temperature against temp_max with the temp_delay_s window.
+// Metadata comes from the "Get thresholds" node: shared_* and ss_* (server scope) keys.
+// Relations: "Breach started", "Alarm", "Back to normal", "Normal".
+// Buffered readings replayed by the gateway after an outage carry backfill:true. They are
+// stored as history but must not raise live alarms or move the breach timers.
+if (msg.backfill == true || metadata.backfill == "true") {
+    return [];
+}
+if (msg.temperature == null) {
+    return [];
+}
+if (msg.sensor_ok != null && msg.sensor_ok == false) {
+    return [];
+}
+var tmax = 5.0;
+if (metadata.deviceName == "freezer-1") {
+    tmax = -15.0;
+}
+if (metadata.shared_temp_max != null) {
+    tmax = parseDouble(metadata.shared_temp_max);
+}
+var delay = 15.0;
+if (metadata.shared_temp_delay_s != null) {
+    delay = parseDouble(metadata.shared_temp_delay_s);
+}
+var since = 0.0;
+if (metadata.ss_breach_since != null) {
+    since = parseDouble(metadata.ss_breach_since);
+}
+var now = parseDouble(metadata.ts);
+if (since > 0 && now < since) {
+    return [];  // older than the running breach: arrived out of order
+}
+var t = parseDouble("" + msg.temperature);
+if (t > tmax) {
+    if (since <= 0) {
+        return ["Breach started"];
+    }
+    if (now - since >= delay * 1000.0) {
+        return ["Alarm"];
+    }
+    return [];
+}
+if (since > 0) {
+    return ["Back to normal"];
+}
+return ["Normal"];
+
+// ===== temp_switch.js =====
+// Switch: evaluate temperature against temp_max with the temp_delay_s window.
+// Relations: "Breach started", "Alarm", "Back to normal", "Normal".
+// Buffered readings replayed by the gateway carry backfill:true: history only, no alarms.
+if (msg.backfill === true || metadata.backfill === "true") {
+    return [];
+}
+if (msg.temperature === null || msg.temperature === undefined) {
+    return [];
+}
+if (msg.sensor_ok === false) {
+    return [];
+}
+var tmax = metadata.deviceName === "freezer-1" ? -15.0 : 5.0;
+if (metadata.shared_temp_max) {
+    tmax = parseFloat(metadata.shared_temp_max);
+}
+var delay = metadata.shared_temp_delay_s ? parseFloat(metadata.shared_temp_delay_s) : 15.0;
+var since = metadata.ss_breach_since ? parseFloat(metadata.ss_breach_since) : 0;
+var now = parseFloat(metadata.ts);
+if (since > 0 && now < since) {
+    return [];  // older than the running breach: arrived out of order
+}
+var t = parseFloat(msg.temperature);
+if (t > tmax) {
+    if (since <= 0) {
+        return ["Breach started"];
+    }
+    if (now - since >= delay * 1000) {
+        return ["Alarm"];
+    }
+    return [];
+}
+if (since > 0) {
+    return ["Back to normal"];
+}
+return ["Normal"];
+
