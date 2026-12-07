@@ -39,8 +39,18 @@ _request_id = 0
 _requests = {}  # request id -> (device_name, key) for single-key requests
 
 
-def connect(host=None, port=None, token=None):
-    """Connect to CoreIOT with the gateway access token and subscribe."""
+class OfflineError(RuntimeError):
+    """CoreIOT is not reachable right now. The caller should buffer the data."""
+
+
+def connect(host=None, port=None, token=None, keep_trying=False):
+    """Connect to CoreIOT with the gateway access token and subscribe.
+
+    paho reconnects by itself after the link drops (1 s, doubling up to 30 s).
+    keep_trying=True: if there is no CONNACK within 10 s (no network at
+    start-up), return anyway and let paho keep trying in the background.
+    A rejected token always raises.
+    """
     global _client, _connect_error
     host = host or os.environ.get("COREIOT_HOST", "app.coreiot.io")
     port = int(port or os.environ.get("COREIOT_PORT", "1883"))
@@ -57,11 +67,16 @@ def connect(host=None, port=None, token=None):
     client.username_pw_set(token)
     client.on_connect = _on_connect
     client.on_message = _on_message
-    client.connect(host, port, keepalive=60)
+    client.on_disconnect = _on_disconnect
+    client.reconnect_delay_set(min_delay=1, max_delay=30)
+    client.connect_async(host, port, keepalive=60)
     client.loop_start()
     _client = client
     try:
         if not _connected.wait(10):
+            if keep_trying:
+                print(f"no CONNACK from {host}:{port} yet; retrying in the background", flush=True)
+                return client
             raise TimeoutError(f"no CONNACK from {host}:{port} within 10 s")
         if _connect_error:
             raise ConnectionError(_connect_error)
@@ -71,6 +86,27 @@ def connect(host=None, port=None, token=None):
         _client = None
         raise
     return client
+
+
+def is_connected():
+    """True while the MQTT link to CoreIOT is up."""
+    return _client is not None and _client.is_connected()
+
+
+def publish_telemetry_batch(device_name, points, backfill=False):
+    """Publish several telemetry points for one device in one message.
+
+    points: list of (timestamp_ms, values). Used to replay the offline buffer.
+    """
+    out = []
+    for timestamp_ms, values in points:
+        values = {key: value for key, value in values.items() if value is not None}
+        if backfill:
+            values["backfill"] = True
+        if values:
+            out.append({"ts": int(timestamp_ms), "values": values})
+    if out:
+        _publish(TOPIC_TELEMETRY, {device_name: out})
 
 
 def publish_telemetry(device_name, values, timestamp_ms=None, backfill=False):
@@ -170,6 +206,10 @@ def _on_connect(client, userdata, flags, reason_code, properties):
     _connected.set()
 
 
+def _on_disconnect(client, userdata, flags, reason_code, properties):
+    print(f"CoreIOT link down ({reason_code}); paho reconnects by itself", flush=True)
+
+
 def _on_message(client, userdata, message):
     global _last_attributes, _last_rpc
     payload = message.payload.decode("utf-8", errors="replace")
@@ -219,8 +259,14 @@ def _dispatch(topic, body):
 def _publish(topic, payload):
     if _client is None:
         raise RuntimeError("coreiot_client.connect has not been called")
+    # Check first: paho would otherwise keep a QoS 1 message in its own queue
+    # and send it after the reconnect, next to the copy in our SQLite buffer.
+    if not _client.is_connected():
+        raise OfflineError(f"publish {topic}: CoreIOT is offline")
     data = json.dumps(payload, separators=(",", ":"))
     info = _client.publish(topic, data, qos=1)
-    info.wait_for_publish(timeout=10)
     if info.rc != mqtt.MQTT_ERR_SUCCESS:
-        raise RuntimeError(f"publish {topic} failed: {mqtt.error_string(info.rc)}")
+        raise OfflineError(f"publish {topic} failed: {mqtt.error_string(info.rc)}")
+    info.wait_for_publish(timeout=10)
+    if not info.is_published():
+        raise OfflineError(f"publish {topic}: no PUBACK within 10 s")

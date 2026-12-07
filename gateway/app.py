@@ -43,14 +43,19 @@ DEFAULT_DB = PACKAGE_DIR / "data" / "readings.db"
 
 TELEMETRY_KEYS = ("temperature", "humidity", "door_open", "sensor_ok", "rssi", "seq")
 
+# Buffered points sent per main-loop pass, so serial lines keep flowing during a replay.
+BACKFILL_BATCH = 100
+
 
 class _CoreiotState:
     """What the gateway has told CoreIOT so far, per device name."""
 
     def __init__(self, mqtt_ok):
-        self.mqtt_ok = mqtt_ok
+        self.mqtt_ok = mqtt_ok  # a token is set and CoreIOT did not reject it
+        self.link_up = False  # MQTT link up at the last check
         self.connected = set()  # sub-devices that got v1/gateway/connect
         self.fw_build = {}  # last fw_build published as a client attribute
+        self.offline_unsent = set()  # went silent while the link was down
 
 
 def main():
@@ -73,6 +78,7 @@ def main():
                 _handle_line(line, nodes, state)
             command_router.tick()
             _check_liveness(nodes, state)
+            _check_link(state)
     except KeyboardInterrupt:
         print("stopped", flush=True)
     finally:
@@ -128,6 +134,7 @@ def _handle_line(line, nodes, state):
     timestamp_ms = int(now_s * 1000)
     # Any line from the node (reading, ack, config report) shows it is alive.
     liveness.note_reading(record["node_id"], now_s)
+    state.offline_unsent.discard(record["device_name"])
     command_router.note_fw_build(record["node_id"], record["fw_build"])
 
     if kind in serial_reader.READING_TYPES:
@@ -153,19 +160,28 @@ def _publish_reading(record, timestamp_ms, state):
     if not state.mqtt_ok:
         print(f"local {summary}", flush=True)
         return
+    values = {key: record[key] for key in TELEMETRY_KEYS}
+    if not coreiot_client.is_connected():
+        buffer.enqueue_reading(name, values, timestamp_ms)
+        print(f"buffered {summary} (CoreIOT offline)", flush=True)
+        return
     try:
         _ensure_connected(name, timestamp_ms, state)
-        values = {key: record[key] for key in TELEMETRY_KEYS}
         coreiot_client.publish_telemetry(name, values, timestamp_ms=timestamp_ms)
+    except Exception as exc:
+        buffer.enqueue_reading(name, values, timestamp_ms)
+        print(f"buffered {summary} (publish failed: {exc})", file=sys.stderr, flush=True)
+        return
+    try:
         _publish_fw_build(name, record["fw_build"], state)
-        print(f"v1/gateway/telemetry {summary}", flush=True)
     except Exception as exc:
         print(f"publish failed ({exc})", file=sys.stderr, flush=True)
+    print(f"v1/gateway/telemetry {summary}", flush=True)
 
 
 def _publish_node_info(record, timestamp_ms, state):
     """Reconnect the node in CoreIOT if needed and keep fw_build current."""
-    if not state.mqtt_ok:
+    if not state.mqtt_ok or not coreiot_client.is_connected():
         return
     name = record["device_name"]
     try:
@@ -186,7 +202,8 @@ def _publish_config_report(record, timestamp_ms, state):
     if not record["local_request"]:
         print(f"config_report {name} temp_max={record['temp_max']} (not local, ignored)", flush=True)
         return
-    if not state.mqtt_ok:
+    if not state.mqtt_ok or not coreiot_client.is_connected():
+        # Not buffered: the node repeats the report until set_config arrives.
         print(f"local {name} temp_max_req={record['temp_max']} (CoreIOT offline)", flush=True)
         return
     try:
@@ -232,20 +249,76 @@ def _check_liveness(nodes, state):
         if info is None:
             continue
         name = info["device_name"]
-        was_connected = name in state.connected
         state.connected.discard(name)
         state.fw_build.pop(name, None)
-        if state.mqtt_ok and was_connected:
-            try:
-                # node_online goes first: after disconnect CoreIOT may drop
-                # data for the device. RuleChain raises NodeOffline from it.
-                coreiot_client.publish_telemetry(
-                    name, {"node_online": False}, timestamp_ms=int(now_s * 1000)
-                )
-                coreiot_client.publish_disconnect(name)
-            except Exception as exc:
-                print(f"publish failed ({exc})", file=sys.stderr, flush=True)
-        print(f"v1/gateway/disconnect {name} node_online=false", flush=True)
+        print(f"{name} silent for {liveness.OFFLINE_AFTER_S} s", flush=True)
+        if not state.mqtt_ok:
+            continue
+        if not _publish_offline(name, now_s):
+            # Link down: tell CoreIOT when it is back, if the node is still silent.
+            state.offline_unsent.add(name)
+
+
+def _publish_offline(name, now_s):
+    """Publish node_online false and v1/gateway/disconnect. False if CoreIOT is offline."""
+    if not coreiot_client.is_connected():
+        return False
+    try:
+        # node_online goes first: after disconnect CoreIOT may drop
+        # data for the device. RuleChain raises NodeOffline from it.
+        coreiot_client.publish_telemetry(
+            name, {"node_online": False}, timestamp_ms=int(now_s * 1000)
+        )
+        coreiot_client.publish_disconnect(name)
+    except Exception as exc:
+        print(f"publish failed ({exc})", file=sys.stderr, flush=True)
+        return False
+    print(f"v1/gateway/disconnect {name} node_online=false", flush=True)
+    return True
+
+
+def _check_link(state):
+    """Notice the MQTT link going down or coming back, and replay the buffer."""
+    if not state.mqtt_ok:
+        return
+    up = coreiot_client.is_connected()
+    if state.link_up and not up:
+        # CoreIOT forgets the sub-devices; send connect again once it is back.
+        state.connected.clear()
+        state.fw_build.clear()
+        print("CoreIOT offline: buffering readings in SQLite", flush=True)
+    elif up and not state.link_up:
+        waiting = buffer.pending_count()
+        print(f"CoreIOT online: {waiting} buffered readings to upload", flush=True)
+    state.link_up = up
+    if not up:
+        return
+    for name in sorted(state.offline_unsent):
+        if _publish_offline(name, time.time()):
+            state.offline_unsent.discard(name)
+    _upload_backlog()
+
+
+def _upload_backlog():
+    """Send one batch from the buffer with backfill:true. Oldest first."""
+    rows = buffer.pending_readings(BACKFILL_BATCH)
+    if not rows:
+        return
+    by_device = {}
+    for row in rows:
+        by_device.setdefault(row["device_name"], []).append(row)
+    for name, device_rows in by_device.items():
+        points = [(row["ts_ms"], row["values"]) for row in device_rows]
+        try:
+            coreiot_client.publish_telemetry_batch(name, points, backfill=True)
+        except Exception as exc:
+            print(f"backfill failed ({exc}); trying again later", file=sys.stderr, flush=True)
+            return
+        buffer.mark_uploaded(row["id"] for row in device_rows)
+        print(f"backfill {name} {len(points)} readings", flush=True)
+    left = buffer.pending_count()
+    if left == 0:
+        print("backfill done", flush=True)
 
 
 def _connect_mqtt():
@@ -257,7 +330,9 @@ def _connect_mqtt():
         )
         return False
     try:
-        coreiot_client.connect()
+        # keep_trying: with no network at start-up, paho keeps retrying and
+        # readings go to the SQLite buffer until the link is up.
+        coreiot_client.connect(keep_trying=True)
     except Exception as exc:
         print(
             f"CoreIOT connect failed ({exc}); logging locally and serving the panel",
