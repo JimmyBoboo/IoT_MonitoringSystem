@@ -64,7 +64,7 @@ def parse_line(line, nodes):
 
     Types:
       telemetry, door_event  reading; temperature and humidity may be None
-                             (DHT20 failure, sensor_ok false)
+                             (sensor failure, sensor_ok false)
       ack                    the node handled command cmd_seq
       config_report          temp_max changed locally on the node
       cmd_status             radio result of a command line (node_id may be None)

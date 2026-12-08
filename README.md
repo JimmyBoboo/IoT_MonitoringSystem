@@ -39,7 +39,7 @@ Nodes stay powered from USB or a 5 V adapter. They do not sleep. There is no `ba
 
 | Layer | What lives there | Elements |
 | --- | --- | --- |
-| Sensor | DHT20 and reed switch on each node, local LED or buzzer | FR1, FR12 |
+| Sensor | SHT30 and reed switch on each node, local LED or buzzer | FR1, FR12 |
 | Communication | ESP-NOW, USB serial, MQTT, WiFi for the web page and OTA | T06, T07 |
 | Gateway | Serial reader, Gateway API client, command router, SQLite buffer, local panel, event page | T08, T10, N06 |
 | AI | Anomaly detection per cold unit on the gateway | T09 |
@@ -52,7 +52,7 @@ Member A owns devices and alerts: sensor firmware, ESP-NOW, the receiver, the Wi
 ## Hardware assumptions
 
 - 3 YoloUNO boards: 2 nodes and 1 receiver.
-- One DHT20 (I2C address `0x38`) and one magnetic reed switch per node. I2C uses GPIO 11 (SDA) and GPIO 12 (SCL), as in Lab 3. Keep the I2C cable under 1 m. Mount the board outside the cold unit and run only the sensor cable inside.
+- One SHT30 (I2C address `0x44`, ADDR pin to GND) and one magnetic reed switch per node. I2C uses GPIO 11 (SDA) and GPIO 12 (SCL), the same port as in Lab 3. Keep the I2C cable under 1 m. Mount the board outside the cold unit and run only the sensor cable inside.
 - The test router can be locked to one WiFi channel. The gateway PC can reach `app.coreiot.io` on port 1883.
 
 Out of scope: compressor control, battery power, RS485/Modbus, certified food-safety accuracy, a mobile app, and multi-restaurant support.
@@ -80,7 +80,7 @@ The packed structs live in `firmware/common/include/protocol.h`. Both firmware p
 ## What is implemented
 
 **Member A (devices and alerts)**
-- Node firmware: non-blocking DHT20 driver with CRC check; reed switch with interrupt and 50 ms debounce; telemetry every 30 s (every 5 s while over the limit or the door is open); door events at once; local LED/buzzer alarm with the same delay rules as CoreIOT; thresholds in flash; command handling with acks (`ok:false` for refused commands) and duplicate protection; local threshold changes kept pending in flash and re-reported until CoreIOT confirms them; BOOT button and a serial console (`help`).
+- Node firmware: non-blocking SHT30 driver with CRC check; reed switch with interrupt and 50 ms debounce; telemetry every 30 s (every 5 s while over the limit or the door is open); door events at once; local LED/buzzer alarm with the same delay rules as CoreIOT; thresholds in flash; command handling with acks (`ok:false` for refused commands) and duplicate protection; local threshold changes kept pending in flash and re-reported until CoreIOT confirms them; BOOT button and a serial console (`help`).
 - Encrypted ESP-NOW with random 128-bit hex keys (one PMK, one LMK per node) and up to 3 retries; both ends check sender and destination MACs; the receiver allow-lists the node MACs, adds RSSI, and bridges to USB serial in both directions.
 - WiFi in AP+STA locked to `WIFI_CHANNEL`, connecting without scanning, AP-only fallback after 10 s, and a guard against a router on the wrong channel.
 - OTA from CoreIOT over HTTP, or HTTPS with certificate check, with the node's own token; SHA-256/MD5 check; no downgrade; `fw_state` reporting; confirmation on the first ESP-NOW delivery; rollback (bootloader or software fallback).
@@ -115,7 +115,7 @@ Also not in this repository: CoreIOT tokens, WiFi credentials, board MAC address
 
 The report must say what was reused:
 
-- Lab 3: DHT20 wiring (I2C on GPIO 11/12, address 0x38) and the read-temperature/read-humidity flow. The driver in `firmware/node/src/dht20.cpp` is written by the group from the Aosong datasheet (non-blocking, with CRC), because the Lab 3 driver blocks for 80 ms on each read.
+- Lab 3: I2C wiring on GPIO 11/12 and the read-temperature/read-humidity flow. The lab used a DHT20; the nodes use an SHT30 (address 0x44). The driver in `firmware/node/src/sht30.cpp` is written by the group from the Sensirion datasheet (non-blocking single shot, with CRC).
 - Lab 4: the AP/STA state machine idea (10 s timeout, AP fallback) in `wifi_link.cpp`; the web server itself is Member B's.
 - Lab 1: the paho-mqtt 2.x device pattern in `tools/coreiot_device_sim.py` (and Member B's gateway).
 - Lab 2: on-board LED on GPIO 48 and the `yolo_uno` board setup.

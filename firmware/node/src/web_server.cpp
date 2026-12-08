@@ -130,7 +130,7 @@ void handle_root() {
 void handle_status() {
     NodeSnapshot s = node_snapshot();
 
-    // null when the DHT20 fails, same as on the serial line
+    // null when the SHT30 fails, same as on the serial line
     char temp[12] = "null";
     char hum[12] = "null";
     if (s.sensor_ok) {

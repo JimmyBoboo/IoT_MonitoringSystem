@@ -112,7 +112,7 @@ def publish_telemetry_batch(device_name, points, backfill=False):
 def publish_telemetry(device_name, values, timestamp_ms=None, backfill=False):
     """Publish telemetry keyed by device name. Keep timestamp_ms when set.
 
-    Keys whose value is None are left out: after a DHT20 failure the receiver
+    Keys whose value is None are left out: after a sensor failure the receiver
     sends temperature and humidity as null, and CoreIOT should keep the last
     real value instead of storing an empty point.
 

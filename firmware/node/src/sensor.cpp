@@ -4,12 +4,12 @@
 #include <Wire.h>
 
 #include "config.h"
-#include "dht20.h"
+#include "sht30.h"
 
 namespace {
 
-Dht20 dht;
-bool dht_present = false;
+Sht30 sht;
+bool sht_present = false;
 bool measuring = false;
 uint32_t trigger_ms = 0;
 uint32_t next_read_ms = 0;
@@ -25,7 +25,7 @@ bool door_event = false;
 uint32_t door_candidate_since = 0;
 bool door_candidate = false;
 
-constexpr uint32_t DHT20_CONVERSION_MS = 85;
+constexpr uint32_t SHT30_CONVERSION_MS = 20;
 
 bool read_door_pin() {
     const bool level_low = digitalRead(PIN_REED) == LOW;
@@ -47,13 +47,13 @@ void note_failure() {
     }
 }
 
-void tick_dht(uint32_t now) {
-    if (!dht_present) {
+void tick_sht(uint32_t now) {
+    if (!sht_present) {
         // Retry detection every read period, so a sensor plugged in later is found.
         if (static_cast<int32_t>(now - next_read_ms) >= 0) {
             next_read_ms = now + SENSOR_READ_PERIOD_MS;
-            dht_present = dht.begin();
-            if (dht_present) {
+            sht_present = sht.begin();
+            if (sht_present) {
                 next_read_ms = now;  // measure at once after the sensor is back
             } else {
                 note_failure();
@@ -64,23 +64,23 @@ void tick_dht(uint32_t now) {
     if (!measuring) {
         if (static_cast<int32_t>(now - next_read_ms) >= 0) {
             next_read_ms = now + SENSOR_READ_PERIOD_MS;
-            if (dht.trigger()) {
+            if (sht.trigger()) {
                 measuring = true;
                 trigger_ms = now;
             } else {
                 note_failure();
-                dht_present = false;
+                sht_present = false;
             }
         }
         return;
     }
-    if (now - trigger_ms < DHT20_CONVERSION_MS) {
+    if (now - trigger_ms < SHT30_CONVERSION_MS) {
         return;
     }
     measuring = false;
-    if (dht.collect()) {
-        last_temp_c = dht.temperature_c();
-        last_hum_pct = dht.humidity_pct();
+    if (sht.collect()) {
+        last_temp_c = sht.temperature_c();
+        last_hum_pct = sht.humidity_pct();
         have_reading = true;
         fail_count = 0;
     } else {
@@ -109,7 +109,7 @@ void tick_door(uint32_t now) {
 
 void sensor_init() {
     Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL);
-    dht_present = dht.begin();
+    sht_present = sht.begin();
     next_read_ms = millis();
 
     pinMode(PIN_REED, INPUT_PULLUP);
@@ -118,13 +118,13 @@ void sensor_init() {
     door_candidate_since = millis();
     attachInterrupt(digitalPinToInterrupt(PIN_REED), on_reed_change, CHANGE);
 
-    Serial.printf("[sensor] DHT20 %s, door %s\n", dht_present ? "found" : "NOT found",
+    Serial.printf("[sensor] SHT30 %s, door %s\n", sht_present ? "found" : "NOT found",
                   door_open_state ? "open" : "closed");
 }
 
 void sensor_tick() {
     const uint32_t now = millis();
-    tick_dht(now);
+    tick_sht(now);
     tick_door(now);
 }
 

@@ -9,7 +9,7 @@
 #include "Wire.h"
 #include "Update.h"
 #include "config.h"
-#include "dht20.h"
+#include "sht30.h"
 #include "esp_ota_ops.h"
 #include "key_hex.h"
 #include "local_alarm.h"
@@ -81,20 +81,23 @@ bool restarted_during(const std::function<void()>& fn) {
 // ---------------------------------------------------------------------------- unit
 void unit() {
     // CRC-8/NRSC-5 (poly 0x31, init 0xFF) check value for "123456789" is 0xF7.
-    CHECK_EQ(Dht20::crc8(reinterpret_cast<const uint8_t*>("123456789"), 9), 0xF7);
+    CHECK_EQ(Sht30::crc8(reinterpret_cast<const uint8_t*>("123456789"), 9), 0xF7);
+    const uint8_t beef[2] = {0xBE, 0xEF};
+    CHECK_EQ(Sht30::crc8(beef, 2), 0x92);  // example in the SHT3x datasheet
 
-    // 25.0 degC / 50 %RH encoded by hand: hum 0x80000, temp 0x60000.
-    uint8_t raw[7] = {0x1C, 0x80, 0x00, 0x06, 0x00, 0x00, 0};
-    raw[6] = Dht20::crc8(raw, 6);
+    // 25.0 degC / 50 %RH encoded by hand: temp 0x6666, hum 0x8000.
+    uint8_t raw[6] = {0x66, 0x66, 0, 0x80, 0x00, 0};
+    raw[2] = Sht30::crc8(raw, 2);
+    raw[5] = Sht30::crc8(raw + 3, 2);
     float t = 0, h = 0;
-    CHECK(Dht20::decode(raw, &t, &h));
+    CHECK(Sht30::decode(raw, &t, &h));
     CHECK(std::fabs(t - 25.0f) < 0.01f);
     CHECK(std::fabs(h - 50.0f) < 0.01f);
-    raw[6] ^= 1;
-    CHECK(!Dht20::decode(raw, &t, &h));  // CRC error
-    raw[6] ^= 1;
-    raw[0] |= 0x80;
-    CHECK(!Dht20::decode(raw, &t, &h));  // busy
+    raw[5] ^= 1;
+    CHECK(!Sht30::decode(raw, &t, &h));  // CRC error on humidity
+    raw[5] ^= 1;
+    raw[2] ^= 1;
+    CHECK(!Sht30::decode(raw, &t, &h));  // CRC error on temperature
 
     CHECK_EQ(node_app_to_x10(4.24f), 42);
     CHECK_EQ(node_app_to_x10(-18.25f), -183);
@@ -170,8 +173,8 @@ void unit() {
 
 // ---------------------------------------------------------------------- telemetry
 void telemetry() {
-    mock::dht_temp = 4.2f;
-    mock::dht_hum = 61.5f;
+    mock::sht_temp = 4.2f;
+    mock::sht_hum = 61.5f;
     boot();
     run_ms(1000);
     auto t = of_type(MSG_TELEMETRY);
@@ -193,7 +196,7 @@ void telemetry() {
     CHECK_EQ(of_type(MSG_TELEMETRY).size(), 3u);
 
     // Breach: reported at the next sensor read, then every 5 s; local alarm after 15 s.
-    mock::dht_temp = 7.0f;
+    mock::sht_temp = 7.0f;
     const size_t before = of_type(MSG_TELEMETRY).size();
     run_ms(5200);
     CHECK(of_type(MSG_TELEMETRY).size() >= before + 1);
@@ -212,7 +215,7 @@ void telemetry() {
     CHECK_EQ(mock::pin_out[PIN_LED], HIGH);
 
     // Back to normal: alarm clears and re-arms, period returns to 30 s.
-    mock::dht_temp = 4.0f;
+    mock::sht_temp = 4.0f;
     run_ms(10000);
     CHECK(!local_alarm_state().active && !local_alarm_state().silenced);
     const size_t calm = of_type(MSG_TELEMETRY).size();

@@ -38,7 +38,7 @@ Each feature splits into acquisition, processing, transmission, storage, display
 
 | Feature | Acquisition | Processing | Transmission | Storage | Display / control |
 | --- | --- | --- | --- | --- | --- |
-| F01 measure | DHT20 every 5 s, reed switch on interrupt | CRC check, 50 ms debounce, ×10 integer encoding | telemetry every 30 s (5 s while over the limit or door open), door event at once | — | node serial, web page |
+| F01 measure | SHT30 every 5 s, reed switch on interrupt | CRC check, 50 ms debounce, ×10 integer encoding | telemetry every 30 s (5 s while over the limit or door open), door event at once | — | node serial, web page |
 | F02 radio link | — | encryption (PMK/LMK), 3 retries | ESP-NOW unicast | — | receiver statistics |
 | F09 alarms | telemetry with timestamp | delay windows in RuleChain | MQTT → CoreIOT | alarm records, breach timers (server attributes) | alarm widget |
 | F10 notification | alarm created / cleared | message text | Telegram Bot API | Telegram chat | phone |
@@ -56,17 +56,18 @@ Member B adds the rows for F03–F08 and F13 (web page, gateway, panel, AI, dash
 
 | Option | Interface | Temperature range / accuracy | Notes |
 | --- | --- | --- | --- |
-| **DHT20 (chosen)** | I2C, 0x38 | −40 to 80 °C, ±0.5 °C [8] | Used in Lab 3; temperature and humidity in one part; CRC on every reading |
+| **SHT30 (chosen)** | I2C, 0x44 | −40 to 125 °C, ±0.2 °C typical [8] | Temperature and humidity in one part; CRC on every reading; same I2C port as Lab 3 |
+| DHT20 | I2C, 0x38 | −40 to 80 °C, ±0.5 °C | Used in Lab 3, but less accurate and slower (80 ms conversion) |
 | DS18B20 | 1-Wire | −55 to 125 °C, ±0.5 °C | Waterproof probe suits a freezer, but no humidity and a separate library |
 | Modbus RS485 sensor (T02) | RS485 | industrial | No RS485 hardware available to the group |
 
-**Choice.** DHT20 on GPIO 11/12, as in Lab 3, with a magnetic reed switch for the door: it pulls the pin to GND when closed, and the internal pull-up is used.
+**Choice.** SHT30 on GPIO 11/12 (the Lab 3 I2C port), with a magnetic reed switch for the door: it pulls the pin to GND when closed, and the internal pull-up is used.
 
-The driver was rewritten as a non-blocking state machine. It triggers a measurement, returns, and collects the result 85 ms later, so the loop keeps serving ESP-NOW and the web page. Every frame is checked with the sensor's CRC-8 (polynomial 0x31).
+The driver was rewritten as a non-blocking state machine. It triggers a single-shot measurement, returns, and collects the result 20 ms later, so the loop keeps serving ESP-NOW and the web page. Temperature and humidity are each checked with the sensor's CRC-8 (polynomial 0x31).
 
 After three failed reads in a row, `sensor_ok` becomes false and the temperature is sent as `null`, so a broken sensor never raises a temperature alarm. The door uses an interrupt plus a 50 ms debounce, so an event leaves the node within about 60 ms.
 
-**Limitation.** The DHT20 is not sealed. Inside a freezer its humidity reading saturates and frost can damage it, so the boards sit outside the unit with only a short sensor cable inside (under 1 m, because I2C is sensitive to cable length).
+**Limitation.** The SHT30 element is not sealed. Inside a freezer its humidity reading saturates and frost can damage it, so the boards sit outside the unit with only a short sensor cable inside (under 1 m, because I2C is sensitive to cable length).
 
 ### 2.3.2. Communication Layer
 
@@ -127,7 +128,7 @@ The node then downloads the image over HTTP with its own device token [5], check
 
 | Feature | Short description | Technology codes | Device / Component |
 | --- | --- | --- | --- |
-| F01 | Temperature, humidity every 30 s; door on change | (sensor layer, no code) | Node: DHT20, reed switch |
+| F01 | Temperature, humidity every 30 s; door on change | (sensor layer, no code) | Node: SHT30, reed switch |
 | F02 | Encrypted radio link with retries | T06 | Node ↔ receiver |
 | F03 | Node web page, threshold change with PIN | T07 | Node (web server: Member B) |
 | F04 | Aggregation and publishing via Gateway API | T08 | PC gateway |
@@ -158,7 +159,7 @@ A bot created with @BotFather receives a token. CoreIOT's REST API Call node pos
 | --- | --- | --- | --- | --- |
 | 1 | YoloUNO (ESP32-S3) | WiFi, ESP-NOW, USB | 2 | Sensor nodes `fridge-1`, `freezer-1` |
 | 2 | YoloUNO (ESP32-S3) | ESP-NOW, USB CDC | 1 | Receiver (radio ↔ USB bridge) |
-| 3 | DHT20 temperature/humidity sensor | I2C (0x38, GPIO 11/12) | 2 | Temperature and humidity in each unit |
+| 3 | SHT30 temperature/humidity sensor | I2C (0x44, GPIO 11/12) | 2 | Temperature and humidity in each unit |
 | 4 | Magnetic reed switch + magnet | GPIO with pull-up | 2 | Door state |
 | 5 | On-board LED (GPIO 48), optional active buzzer | GPIO | 2 | Local alarm (F12) |
 | 6 | 5 V USB power adapter | USB | 2 | Node power (no battery in scope) |

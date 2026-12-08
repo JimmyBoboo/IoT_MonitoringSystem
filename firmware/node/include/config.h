@@ -32,9 +32,9 @@
 #define REED_OPEN_WHEN_LOW 0
 #endif
 
-constexpr uint8_t DHT20_I2C_ADDR = 0x38;
+constexpr uint8_t SHT30_I2C_ADDR = 0x44;
 
-constexpr uint32_t SENSOR_READ_PERIOD_MS = 5000;     // DHT20 read
+constexpr uint32_t SENSOR_READ_PERIOD_MS = 5000;     // SHT30 read
 constexpr uint32_t TELEMETRY_PERIOD_MS = 30000;      // FR1: every 30 s
 constexpr uint32_t TELEMETRY_FAST_PERIOD_MS = 5000;  // while over threshold or door open
 constexpr uint32_t DOOR_DEBOUNCE_MS = 50;            // FR1

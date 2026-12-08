@@ -28,10 +28,10 @@ These use mocks of the Arduino/ESP-IDF APIs, so they prove the firmware's own lo
    ```
 
    Expected: a `cmd_status` line with `"delivered":true`, then an `ack` with the same `cmd_seq` and `"ok":true`. The third line is refused by the receiver itself (`"error":"out_of_range"`).
-6. Check the sensors: warm the DHT20 with your hand (temperature rises within 5 s), and move the magnet (door event line at once).
+6. Check the sensors: warm the SHT30 with your hand (temperature rises within 5 s), and move the magnet (door event line at once).
 7. Check the local alarm: the default limit is 5.0 °C, so at room temperature the LED starts blinking 15 s after boot. A short BOOT press silences it. This is FR12 evidence.
 
-If `[sensor] DHT20 NOT found` appears, check the RED I2C port, the cable, and pins 11/12. If no ESP-NOW arrives, check that the channel and the PMK/LMK match on all three boards and that the MACs are not swapped.
+If `[sensor] SHT30 NOT found` appears, check the RED I2C port, the cable, pins 11/12, and that ADDR is tied to GND (address 0x44). If no ESP-NOW arrives, check that the channel and the PMK/LMK match on all three boards and that the MACs are not swapped.
 
 ## TC2: ESP-NOW loss against distance (T06)
 
@@ -51,7 +51,7 @@ With the normal 3 retries, application delivery is higher than these raw numbers
 
 **Setup.** Shared attributes `temp_max = 5.0` and `temp_delay_s = 15` on fridge-1; gateway running; Telegram chat open on the phone.
 
-**Method.** Warm the DHT20 (hand, or take the node out of the fridge). Note the time on the node's serial log or the dashboard when the temperature first crosses 5.0 °C (t0), and when the Telegram message arrives (t1). The message itself states "Above the limit for X s", which is the cloud-side time from breach to alarm. Do it 3 times.
+**Method.** Warm the SHT30 (hand, or take the node out of the fridge). Note the time on the node's serial log or the dashboard when the temperature first crosses 5.0 °C (t0), and when the Telegram message arrives (t1). The message itself states "Above the limit for X s", which is the cloud-side time from breach to alarm. Do it 3 times.
 
 | Run | t0 breach | Alarm "above limit for" (s) | t1 Telegram | t1 − t0 (s) | t1 − t0 − 15 (s, NFR1 < 60) |
 | --- | --- | --- | --- | --- | --- |

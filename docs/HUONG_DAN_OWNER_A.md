@@ -30,7 +30,7 @@ Platform đã được ghim ở bản pioarduino 54.03.21-2 (Arduino-ESP32 3.2, 
 | Linh kiện | SL | Nối |
 | --- | ---: | --- |
 | YoloUNO ESP32-S3 (N8, flash 8 MB) | 3 | `fridge-1`, `freezer-1`, và 1 receiver cắm USB vào PC |
-| DHT20 | 2 | Cổng I²C đỏ: SDA GPIO 11, SCL GPIO 12, địa chỉ `0x38` (như Lab 3) |
+| SHT30 | 2 | Cổng I²C đỏ: SDA GPIO 11, SCL GPIO 12, địa chỉ `0x44` (chân ADDR nối GND) |
 | Reed switch + nam châm | 2 bộ | Nối giữa `PIN_REED` (mặc định GPIO 6) và GND. Nam châm sát = cửa đóng |
 | LED báo | — | LED có sẵn trên board ở GPIO 48 (Lab 2). Buzzer tùy chọn: đặt `PIN_BUZZER` |
 | Nút BOOT | — | Nhấn ngắn: tắt còi/LED. Giữ 3 s: chạy burst đo TC2 |

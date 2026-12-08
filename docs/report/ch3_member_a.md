@@ -9,7 +9,7 @@
 
 | Signal | YoloUNO pin | Part |
 | --- | --- | --- |
-| I2C SDA / SCL | GPIO 11 / GPIO 12 (red I2C port, as in Lab 3) | DHT20, address 0x38 |
+| I2C SDA / SCL | GPIO 11 / GPIO 12 (red I2C port, as in Lab 3) | SHT30, address 0x44 (ADDR to GND) |
 | Door | GPIO 6, internal pull-up | Reed switch to GND (closed = magnet near = door closed) |
 | Local alarm | GPIO 48 (on-board LED); optional active buzzer on a free GPIO | FR12 |
 | Silence / test | GPIO 0 (BOOT button) | short press: silence; hold 3 s: TC2 burst |
@@ -27,7 +27,7 @@ The firmware is a PlatformIO project (Arduino framework) in `firmware/node`. It 
 
 | Module | Responsibility |
 | --- | --- |
-| `dht20.cpp` | Non-blocking DHT20 driver: trigger, collect 85 ms later, CRC-8 check, register init when the status is not calibrated |
+| `sht30.cpp` | Non-blocking SHT30 driver: single-shot trigger, collect 20 ms later, CRC-8 check on temperature and humidity, soft reset and status check at start |
 | `sensor.cpp` | Read every 5 s; `sensor_ok` false after 3 failures; reed switch interrupt + 50 ms debounce |
 | `local_alarm.cpp` | FR12 rule (over `temp_max` for `temp_delay_s`, or door open longer than `door_max_s`); LED blink / buzzer; silence |
 | `node_config.cpp` | Thresholds in flash (Preferences); range checks; partial updates |

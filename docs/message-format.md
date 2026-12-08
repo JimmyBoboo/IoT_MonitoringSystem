@@ -106,7 +106,7 @@ The binary structs are unchanged: 20 and 12 bytes. Both firmware projects now in
 | `cmd_status` | `{"type":"cmd_status","node_id":1,"cmd_seq":77,"delivered":true,"attempts":1}` | Radio-level result of sending a command line. `delivered:false` after 4 attempts. A parse error has `"error"` |
 | `receiver` | `{"type":"receiver","event":"boot","mac":"…","channel":6}`, `"event":"stats"`, `"warning"`, `"unknown_sender"` | Diagnostics. Log them, do not publish |
 
-When the DHT20 fails, `sensor_ok` is `false` and `temperature` and `humidity` are **`null`** (not 0.0). The gateway should skip null values when publishing telemetry.
+When the SHT30 fails, `sensor_ok` is `false` and `temperature` and `humidity` are **`null`** (not 0.0). The gateway should skip null values when publishing telemetry.
 
 ### Gateway to receiver: `set_config` with partial fields
 
