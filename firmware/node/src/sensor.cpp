@@ -18,8 +18,6 @@ bool have_reading = false;
 float last_temp_c = 0.0f;
 float last_hum_pct = 0.0f;
 
-volatile bool door_irq = false;
-volatile uint32_t door_irq_ms = 0;
 bool door_open_state = false;
 bool door_event = false;
 uint32_t door_candidate_since = 0;
@@ -34,11 +32,6 @@ bool read_door_pin() {
 #else
     return !level_low;
 #endif
-}
-
-void IRAM_ATTR on_reed_change() {
-    door_irq = true;
-    door_irq_ms = millis();
 }
 
 void note_failure() {
@@ -89,11 +82,7 @@ void tick_sht(uint32_t now) {
 }
 
 void tick_door(uint32_t now) {
-    // The interrupt only wakes the debounce early; polling every loop is the fallback.
-    if (door_irq) {
-        door_irq = false;
-        door_candidate_since = door_irq_ms;
-    }
+    // Polled every loop. A GPIO interrupt here crashed node 2 at boot (ipc1 stack overflow).
     const bool raw = read_door_pin();
     if (raw != door_candidate) {
         door_candidate = raw;
@@ -116,7 +105,6 @@ void sensor_init() {
     door_open_state = read_door_pin();
     door_candidate = door_open_state;
     door_candidate_since = millis();
-    attachInterrupt(digitalPinToInterrupt(PIN_REED), on_reed_change, CHANGE);
 
     Serial.printf("[sensor] SHT30 %s, door %s\n", sht_present ? "found" : "NOT found",
                   door_open_state ? "open" : "closed");

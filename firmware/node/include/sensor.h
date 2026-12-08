@@ -5,7 +5,7 @@
 // FR1. Member A.
 // SHT30 on I2C GPIO 11 (SDA) and GPIO 12 (SCL), address 0x44. Same port as Lab 3.
 // Read every SENSOR_READ_PERIOD_MS without blocking the loop.
-// Reed switch on interrupt with a 50 ms debounce, so a door event is sent at once.
+// Reed switch polled every loop with a 50 ms debounce, so a door event is sent at once.
 // The threshold (temp_max) lives in node_config, the local LED/buzzer in local_alarm.
 
 void sensor_init();
