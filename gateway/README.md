@@ -42,7 +42,7 @@ Check the connection once:
 With the receiver plugged in:
 
 ```bash
-.venv/bin/python -m gateway.app --port /dev/cu.usbmodem1101
+.venv/bin/python -m gateway.app --port /dev/cu.usbmodemXXXX
 ```
 
 Without hardware, pipe the simulator in:
@@ -73,6 +73,7 @@ hours (a day is better) with the nodes or the simulator. Then:
 
 Do the same for `freezer-1`. The running gateway loads the models at start and
 scores every 10 minutes. Without a model it just prints `no AI model ... yet`.
+Results so far are in `docs/tests/member-b-tests.md`.
 
 ## CoreIOT setup
 
@@ -85,6 +86,9 @@ scores every 10 minutes. Without a model it just prints `no AI model ... yet`.
    `docs/coreiot/rulechain-and-alerts.md`.
 
 ## Troubleshooting
+
+- **Readings stop at night** – the Mac went to sleep and the USB link to the receiver
+  dropped. Run `caffeinate -i` in another terminal while logging.
 
 - **`panel failed (Address already in use)`** – an old gateway still holds port 8080.
   Find it with `lsof -i :8080` and stop it.
