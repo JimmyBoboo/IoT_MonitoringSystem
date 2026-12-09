@@ -442,7 +442,7 @@ void node_app_tick() {
     last_sensor_ok = sensor_ok();
 
     if (!first_sent && !sensor_has_reading() && now < 3000) {
-        return;  // give the DHT20 its first reading before the first telemetry
+        return;  // give the SHT30 its first reading before the first telemetry
     }
     if (static_cast<int32_t>(now - next_telemetry_ms) >= 0) {
         send_new(MSG_TELEMETRY);

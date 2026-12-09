@@ -48,6 +48,9 @@ uint8_t unknown_mac[6];
 
 uint8_t own_mac[6];
 volatile uint32_t not_for_us_count = 0;
+volatile bool not_for_us_pending = false;
+uint8_t not_for_us_src[6];
+uint8_t not_for_us_dest[6];
 char in_line[256];
 size_t in_len = 0;
 bool in_overflow = false;
@@ -73,11 +76,16 @@ bool mac_is_zero(const uint8_t* mac) {
 }
 
 void on_packet(const uint8_t* mac, const uint8_t* dest, const uint8_t* data, int len, int rssi) {
-    if (dest != nullptr && memcmp(dest, own_mac, 6) != 0) {
-        not_for_us_count++;  // unicast to another board (dest is null on ESP-IDF 4.4)
+    const int idx = node_index(mac);
+    // Only frames from an unknown sender are dropped as not for us. On IDF 5.4 des_addr
+    // did not always match our MAC for frames the nodes sent to us.
+    if (idx < 0 && dest != nullptr && memcmp(dest, own_mac, 6) != 0) {
+        not_for_us_count++;  // dest is null on ESP-IDF 4.4
+        memcpy(not_for_us_src, mac, 6);
+        memcpy(not_for_us_dest, dest, 6);
+        not_for_us_pending = true;
         return;
     }
-    const int idx = node_index(mac);
     if (idx < 0) {
         unknown_count++;
         memcpy(unknown_mac, mac, 6);
@@ -313,6 +321,17 @@ void loop() {
         char mac[18];
         print_mac(unknown_mac, mac, sizeof(mac));
         Serial.printf("{\"type\":\"receiver\",\"event\":\"unknown_sender\",\"mac\":\"%s\"}\n", mac);
+    }
+
+    if (not_for_us_pending && static_cast<int32_t>(millis() - next_unknown_report_ms) >= 0) {
+        not_for_us_pending = false;
+        next_unknown_report_ms = millis() + 5000;
+        char src[18];
+        char dst[18];
+        print_mac(not_for_us_src, src, sizeof(src));
+        print_mac(not_for_us_dest, dst, sizeof(dst));
+        Serial.printf("{\"type\":\"receiver\",\"event\":\"not_for_us\",\"mac\":\"%s\",\"dest\":\"%s\"}\n",
+                      src, dst);
     }
 
     const uint32_t now = millis();

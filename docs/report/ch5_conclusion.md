@@ -21,7 +21,7 @@ Technology elements shown with evidence: T06, T07, T08, T09, T10, T11, T12, T13,
 ## 5.2. Limitations
 
 - **Power.** Nodes need USB power; battery operation and sleep were left out because a sleeping node cannot serve its web page or receive commands.
-- **Sensor.** The DHT20 is not sealed, so freezer humidity readings are not meaningful and frost can damage it. Temperature accuracy is about ±0.5 °C, without calibration or food-safety certification.
+- **Sensor.** The SHT30 is not sealed, so freezer humidity readings are not meaningful and frost can damage it. Temperature accuracy is about ±0.2 °C typical, without calibration or food-safety certification.
 - **One channel.** ESP-NOW, the node access point and the router link share one radio channel. If the router is moved to another channel, the node's web page and OTA stop until the configuration is changed; ESP-NOW keeps working.
 - **Cloud timing.** The offline alarm depends on CoreIOT's activity check interval (measured …).
 - **Scale.** Two units and one receiver; the node list, MACs and keys are configured by hand at build time.

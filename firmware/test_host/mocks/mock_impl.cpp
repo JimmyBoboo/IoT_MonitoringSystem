@@ -17,8 +17,8 @@ void (*isr[64])();
 std::string serial_out, serial_in;
 bool echo = false;
 bool i2c_present = true;
-float dht_temp = 4.0f, dht_hum = 60.0f;
-bool dht_busy = false, dht_bad_crc = false;
+float sht_temp = 4.0f, sht_hum = 60.0f;
+bool sht_busy = false, sht_bad_crc = false;
 std::map<std::string, std::map<std::string, std::string>> nvs;
 uint8_t radio_channel = 1;
 bool wifi_connected = false;
@@ -77,15 +77,18 @@ uint8_t TwoWire::endTransmission() {
 int TwoWire::requestFrom(int, int n) {
     if (!mock::i2c_present) return 0;
     rx_.clear();
-    if (!last_cmd_.empty() && last_cmd_[0] == 0x71) {
-        rx_.push_back(0x18);  // calibrated
-    } else if (!last_cmd_.empty() && last_cmd_[0] == 0xAC) {
-        uint32_t h = static_cast<uint32_t>(mock::dht_hum / 100.0f * 1048576.0f);
-        uint32_t t = static_cast<uint32_t>((mock::dht_temp + 50.0f) / 200.0f * 1048576.0f);
-        uint8_t r[7] = {static_cast<uint8_t>(mock::dht_busy ? 0x98 : 0x18), static_cast<uint8_t>(h >> 12),
-                        static_cast<uint8_t>(h >> 4), static_cast<uint8_t>(((h & 0xF) << 4) | (t >> 16)),
-                        static_cast<uint8_t>(t >> 8), static_cast<uint8_t>(t), 0};
-        r[6] = crc8(r, 6) ^ (mock::dht_bad_crc ? 0x55 : 0);
+    if (last_cmd_.size() == 2 && last_cmd_[0] == 0xF3 && last_cmd_[1] == 0x2D) {
+        uint8_t r[3] = {0x00, 0x10, 0};  // status after reset
+        r[2] = crc8(r, 2);
+        for (uint8_t b : r) rx_.push_back(b);
+    } else if (last_cmd_.size() == 2 && last_cmd_[0] == 0x24) {
+        if (mock::sht_busy) return 0;  // NACK while measuring
+        uint16_t t = static_cast<uint16_t>((mock::sht_temp + 45.0f) / 175.0f * 65535.0f + 0.5f);
+        uint16_t h = static_cast<uint16_t>(mock::sht_hum / 100.0f * 65535.0f + 0.5f);
+        uint8_t r[6] = {static_cast<uint8_t>(t >> 8), static_cast<uint8_t>(t), 0,
+                        static_cast<uint8_t>(h >> 8), static_cast<uint8_t>(h), 0};
+        r[2] = crc8(r, 2);
+        r[5] = crc8(r + 3, 2) ^ (mock::sht_bad_crc ? 0x55 : 0);
         for (uint8_t b : r) rx_.push_back(b);
     } else {
         for (int i = 0; i < n; i++) rx_.push_back(0);

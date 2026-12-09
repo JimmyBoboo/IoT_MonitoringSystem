@@ -97,7 +97,6 @@ def create_alarm(alarm_type, severity, details):
         "propagate": False,
         "relationTypes": [],
         "propagateToOwner": False,
-        "propagateToOwnerHierarchy": False,
         "propagateToTenant": False,
         "dynamicSeverity": False,
     })
@@ -169,6 +168,10 @@ def build(bot_token, chat_id):
     c.node("clear_offline", "action.TbClearAlarmNode", "Clear NodeOffline", clear_alarm("NodeOffline"), col[1], 1300)
     c.node("liveness", "filter.TbJsSwitchNode", "Evaluate node_online", script("liveness_switch"), col[0], 1250)
 
+    # Dashboard RPC (silence_alarm) must reach the gateway. Root does this, but this chain
+    # replaces Root for the cold-unit profile, so it needs its own RPC node.
+    c.node("rpc", "rpc.TbSendRPCRequestNode", "RPC call request", {"timeoutInSeconds": 60}, col[1], 1400)
+
     # Notifications (T13)
     c.node("tg_raised", "transform.TbTransformMsgNode", "Telegram text (raised)", script("telegram_raised"), col[3], 450)
     c.node("tg_cleared", "transform.TbTransformMsgNode", "Telegram text (cleared)", script("telegram_cleared"), col[3], 650)
@@ -199,6 +202,7 @@ def build(bot_token, chat_id):
     c.link("switch", "Post attributes", "sync_filter")
     c.link("switch", "Inactivity Event", "alarm_offline")
     c.link("switch", "Activity Event", "clear_offline")
+    c.link("switch", "RPC Request to Device", "rpc")
 
     c.link("thresholds", "Success", "temp_switch")
     c.link("thresholds", "Success", "door_switch")

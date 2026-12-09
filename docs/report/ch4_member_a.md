@@ -6,7 +6,7 @@
 
 **Environment.**
 
-- Two YoloUNO nodes on 5 V adapters, at a refrigerator (`fridge-1`) and a freezer (`freezer-1`), boards outside, DHT20 inside.
+- Two YoloUNO nodes on 5 V adapters, at a refrigerator (`fridge-1`) and a freezer (`freezer-1`), boards outside, SHT30 inside.
 - Receiver on the gateway PC by USB.
 - Router locked to channel 6.
 - CoreIOT cloud (`app.coreiot.io`), Telegram on a phone.
@@ -16,7 +16,7 @@
 
 | Suite | What it covers | Result |
 | --- | --- | --- |
-| Firmware host tests (`firmware/test_host`) | DHT20 decoding and CRC, reporting schedule, door debounce, local alarm, commands and acks, config reports, TC2 burst, OTA download/checksum/trial/rollback paths, WiFi fallback; compiled against the ESP-IDF 4.4, 5.1, 5.4 (pinned toolchain) and 5.5 APIs | 20 scenarios, 215 checks, all pass |
+| Firmware host tests (`firmware/test_host`) | SHT30 decoding and CRC, reporting schedule, door debounce, local alarm, commands and acks, config reports, TC2 burst, OTA download/checksum/trial/rollback paths, WiFi fallback; compiled against the ESP-IDF 4.4, 5.1, 5.4 (pinned toolchain) and 5.5 APIs | 20 scenarios, 215 checks, all pass |
 | Rule chain test (`coreiot/rulechain/test_rulechain.js`) | Graph wiring and every script, in JS and TBEL syntax: delayed alarms, clearing, short spikes ignored, defaults, sync without loops, backfill and out-of-order readings ignored, AI, offline, Telegram text | 128 checks, all pass |
 
 These replace the board and the cloud with mocks, so they verify our logic, not radio range or CoreIOT timing. The scenarios below measure those.
@@ -69,4 +69,4 @@ These replace the board and the cloud with mocks, so they verify our logic, not 
 - Alarm latency against NFR1. Expected: the delay window plus up to one 5 s reporting period plus gateway and Telegram delay, a few seconds.
 - `NodeOffline` timing depends on CoreIOT's activity check interval, not on our code. Report the observed value honestly.
 - OTA: download speed over the router; the rollback mode found on the YoloUNO (bootloader or software); that the rollback demo proves a faulty image cannot strand a node.
-- Limitations seen: DHT20 humidity in the freezer, the I2C cable length limit, the single channel shared by all links.
+- Limitations seen: SHT30 humidity in the freezer, the I2C cable length limit, the single channel shared by all links.

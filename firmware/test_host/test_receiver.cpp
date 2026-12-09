@@ -116,7 +116,7 @@ void bridge() {
     mock::espnow_deliver(NODE1, &m, 5, -40);          // wrong length
     const uint8_t elsewhere[6] = {7, 7, 7, 7, 7, 7};
     m.node_id = 1;
-    mock::espnow_deliver(NODE1, &m, sizeof(m), -40, elsewhere);  // unicast to another board
+    mock::espnow_deliver(STRANGER, &m, sizeof(m), -40, elsewhere);  // unicast to another board
     loop();
     CHECK(!contains(mock::serial_out, "\"type\":\"telemetry\""));
     CHECK(contains(mock::serial_out, "unknown_sender"));

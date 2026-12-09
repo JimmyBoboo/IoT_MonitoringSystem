@@ -3,9 +3,9 @@
 #include <deque>
 #include <vector>
 namespace mock {
-extern bool i2c_present;      // DHT20 answers at 0x38
-extern float dht_temp, dht_hum;
-extern bool dht_busy, dht_bad_crc;
+extern bool i2c_present;      // SHT30 answers at 0x44
+extern float sht_temp, sht_hum;
+extern bool sht_busy, sht_bad_crc;
 }
 class TwoWire {
 public:
