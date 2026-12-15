@@ -1,26 +1,16 @@
 {
   "title": "Cold units",
+  "name": "Cold units",
+  "image": null,
+  "mobileHide": false,
+  "mobileOrder": null,
   "configuration": {
     "widgets": {
       "f33c746c-0dfc-c212-395b-b448c8a17209": {
-        "isSystemType": true,
-        "bundleAlias": "cards",
-        "typeAlias": "entities_table",
         "type": "latest",
-        "title": "New widget",
         "sizeX": 11,
         "sizeY": 11,
         "config": {
-          "timewindow": {
-            "realtime": {
-              "interval": 1000,
-              "timewindowMs": 86400000
-            },
-            "aggregation": {
-              "type": "NONE",
-              "limit": 200
-            }
-          },
           "showTitle": true,
           "backgroundColor": "rgb(255, 255, 255)",
           "color": "rgba(0, 0, 0, 0.87)",
@@ -45,7 +35,6 @@
             "fontWeight": 400,
             "padding": "5px 10px 5px 10px"
           },
-          "useDashboardTimewindow": false,
           "showLegend": false,
           "datasources": [
             {
@@ -159,7 +148,6 @@
           "iconSize": "24px",
           "titleTooltip": "",
           "widgetStyle": {},
-          "displayTimewindow": true,
           "actions": {
             "actionCellButton": [
               {
@@ -183,14 +171,11 @@
             ]
           }
         },
-        "id": "f33c746c-0dfc-c212-395b-b448c8a17209"
+        "id": "f33c746c-0dfc-c212-395b-b448c8a17209",
+        "typeFullFqn": "system.cards.entities_table"
       },
       "7943196b-eedb-d422-f9c3-b32d379ad172": {
-        "isSystemType": true,
-        "bundleAlias": "alarm_widgets",
-        "typeAlias": "alarms_table",
         "type": "alarm",
-        "title": "New widget",
         "sizeX": 13,
         "sizeY": 5,
         "config": {
@@ -244,52 +229,45 @@
                 "type": "alarm",
                 "label": "Created time",
                 "color": "#2196f3",
-                "settings": {},
-                "_hash": 0.7308410188824108
+                "settings": {}
               },
               {
                 "name": "originator",
                 "type": "alarm",
                 "label": "Originator",
                 "color": "#4caf50",
-                "settings": {},
-                "_hash": 0.056085530105439485
+                "settings": {}
               },
               {
                 "name": "type",
                 "type": "alarm",
                 "label": "Type",
                 "color": "#f44336",
-                "settings": {},
-                "_hash": 0.10212012352561795
+                "settings": {}
               },
               {
                 "name": "severity",
                 "type": "alarm",
                 "label": "Severity",
                 "color": "#ffc107",
-                "settings": {},
-                "_hash": 0.1777349980531262
+                "settings": {}
               },
               {
                 "name": "status",
                 "type": "alarm",
                 "label": "Status",
                 "color": "#607d8b",
-                "settings": {},
-                "_hash": 0.7977920750136249
+                "settings": {}
               },
               {
                 "name": "assignee",
                 "type": "alarm",
                 "label": "Assignee",
                 "color": "#9c27b0",
-                "settings": {},
-                "_hash": 0.8678751039018493
+                "settings": {}
               }
             ]
           },
-          "alarmSearchStatus": "ANY",
           "alarmsPollingInterval": 5,
           "showTitleIcon": false,
           "titleIcon": null,
@@ -301,16 +279,19 @@
           "actions": {},
           "datasources": [],
           "alarmsMaxCountLoad": 0,
-          "alarmsFetchSize": 100
+          "alarmsFetchSize": 100,
+          "alarmFilterConfig": {
+            "statusList": [],
+            "severityList": [],
+            "typeList": [],
+            "searchPropagatedAlarms": true
+          }
         },
-        "id": "7943196b-eedb-d422-f9c3-b32d379ad172"
+        "id": "7943196b-eedb-d422-f9c3-b32d379ad172",
+        "typeFullFqn": "system.alarm_widgets.alarms_table"
       },
       "14a19183-f0b2-d6be-0f62-9863f0a51111": {
-        "isSystemType": true,
-        "bundleAlias": "charts",
-        "typeAlias": "basic_timeseries",
         "type": "timeseries",
-        "title": "New widget",
         "sizeX": 18,
         "sizeY": 6,
         "config": {
@@ -346,7 +327,6 @@
                       "showValuesForComparison": true
                     }
                   },
-                  "_hash": 0.7852346160709658,
                   "units": "°C",
                   "decimals": 1
                 }
@@ -394,7 +374,16 @@
               "axisPosition": "top",
               "showLabels": true
             },
-            "smoothLines": true
+            "smoothLines": true,
+            "showLegend": true,
+            "legendConfig": {
+              "direction": "column",
+              "position": "bottom",
+              "showMin": true,
+              "showMax": true,
+              "showAvg": true,
+              "showTotal": false
+            }
           },
           "title": "Temperature",
           "dropShadow": true,
@@ -412,25 +401,13 @@
           "widgetStyle": {},
           "useDashboardTimewindow": false,
           "displayTimewindow": true,
-          "showLegend": true,
-          "legendConfig": {
-            "direction": "column",
-            "position": "bottom",
-            "showMin": true,
-            "showMax": true,
-            "showAvg": true,
-            "showTotal": false
-          },
           "actions": {}
         },
-        "id": "14a19183-f0b2-d6be-0f62-9863f0a51111"
+        "id": "14a19183-f0b2-d6be-0f62-9863f0a51111",
+        "typeFullFqn": "system.charts.basic_timeseries"
       },
       "07f49fd5-a73b-d74c-c220-362c20af81f4": {
-        "isSystemType": true,
-        "bundleAlias": "charts",
-        "typeAlias": "basic_timeseries",
         "type": "timeseries",
-        "title": "New widget",
         "sizeX": 18,
         "sizeY": 6,
         "config": {
@@ -466,7 +443,6 @@
                       "showValuesForComparison": true
                     }
                   },
-                  "_hash": 0.28640715926957183,
                   "units": "%",
                   "decimals": 0
                 },
@@ -498,7 +474,6 @@
                       "showValuesForComparison": true
                     }
                   },
-                  "_hash": 0.28640715926957183,
                   "units": "",
                   "decimals": 2
                 }
@@ -546,7 +521,16 @@
               "axisPosition": "top",
               "showLabels": true
             },
-            "smoothLines": true
+            "smoothLines": true,
+            "showLegend": true,
+            "legendConfig": {
+              "direction": "column",
+              "position": "bottom",
+              "showMin": true,
+              "showMax": true,
+              "showAvg": true,
+              "showTotal": false
+            }
           },
           "title": "Humidity and AI score",
           "dropShadow": true,
@@ -564,25 +548,13 @@
           "widgetStyle": {},
           "useDashboardTimewindow": false,
           "displayTimewindow": true,
-          "showLegend": true,
-          "legendConfig": {
-            "direction": "column",
-            "position": "bottom",
-            "showMin": true,
-            "showMax": true,
-            "showAvg": true,
-            "showTotal": false
-          },
           "actions": {}
         },
-        "id": "07f49fd5-a73b-d74c-c220-362c20af81f4"
+        "id": "07f49fd5-a73b-d74c-c220-362c20af81f4",
+        "typeFullFqn": "system.charts.basic_timeseries"
       },
       "c4631f94-2db3-523b-4d09-2a1a0a75d93f": {
-        "isSystemType": true,
-        "bundleAlias": "input_widgets",
-        "typeAlias": "update_multiple_attributes",
         "type": "latest",
-        "title": "New widget",
         "sizeX": 6,
         "sizeY": 6,
         "config": {
@@ -602,8 +574,7 @@
                     "isEditable": "editable",
                     "dataKeyHidden": false,
                     "step": 0.1
-                  },
-                  "_hash": 0.7316078472857874
+                  }
                 },
                 {
                   "name": "temp_delay_s",
@@ -617,8 +588,7 @@
                     "isEditable": "editable",
                     "dataKeyHidden": false,
                     "step": 1
-                  },
-                  "_hash": 0.7316078472857874
+                  }
                 },
                 {
                   "name": "door_max_s",
@@ -632,18 +602,12 @@
                     "isEditable": "editable",
                     "dataKeyHidden": false,
                     "step": 1
-                  },
-                  "_hash": 0.7316078472857874
+                  }
                 }
               ],
               "entityAliasId": "12ae98c7-1ea2-52cf-64d5-763e9d993547"
             }
           ],
-          "timewindow": {
-            "realtime": {
-              "timewindowMs": 60000
-            }
-          },
           "showTitle": true,
           "backgroundColor": "#fff",
           "color": "rgba(0, 0, 0, 0.87)",
@@ -654,7 +618,9 @@
             "fieldsAlignment": "column",
             "fieldsInRow": 2,
             "groupTitle": "${entityName}",
-            "widgetTitle": "Thresholds"
+            "widgetTitle": "Thresholds",
+            "columnGap": 10,
+            "rowGap": 5
           },
           "title": "Thresholds",
           "dropShadow": true,
@@ -665,17 +631,64 @@
             "fontSize": "16px",
             "fontWeight": 400
           },
-          "useDashboardTimewindow": true,
           "showLegend": false,
           "actions": {},
           "showTitleIcon": false,
           "titleIcon": null,
           "iconColor": "rgba(0, 0, 0, 0.87)",
           "iconSize": "24px",
-          "titleTooltip": "",
-          "displayTimewindow": true
+          "titleTooltip": ""
         },
-        "id": "c4631f94-2db3-523b-4d09-2a1a0a75d93f"
+        "id": "c4631f94-2db3-523b-4d09-2a1a0a75d93f",
+        "typeFullFqn": "system.input_widgets.update_multiple_attributes"
+      },
+      "975ca8ca-dc8a-8832-895c-c1ecfd2a1cd0": {
+        "typeFullFqn": "system.control_widgets.rpcbutton",
+        "type": "rpc",
+        "sizeX": 4,
+        "sizeY": 2,
+        "config": {
+          "targetDeviceAliases": [],
+          "showTitle": false,
+          "backgroundColor": "#e6e7e8",
+          "color": "rgba(0, 0, 0, 0.87)",
+          "padding": "0px",
+          "settings": {
+            "title": "Silence alarm",
+            "buttonText": "Turn off",
+            "oneWayElseTwoWay": true,
+            "methodName": "silence_alarm",
+            "methodParams": "{}",
+            "requestTimeout": 5000,
+            "showError": false,
+            "requestPersistent": false,
+            "persistentPollingInterval": 5000,
+            "styleButton": {
+              "isRaised": true,
+              "isPrimary": false,
+              "bgColor": null,
+              "textColor": null
+            }
+          },
+          "title": "RPC Button",
+          "dropShadow": true,
+          "enableFullscreen": false,
+          "widgetStyle": {},
+          "titleStyle": {
+            "fontSize": "16px",
+            "fontWeight": 400
+          },
+          "showLegend": false,
+          "actions": {},
+          "datasources": [],
+          "targetDevice": {
+            "type": "entity",
+            "entityAliasId": "12ae98c7-1ea2-52cf-64d5-763e9d993547"
+          }
+        },
+        "row": 0,
+        "col": 0,
+        "id": "975ca8ca-dc8a-8832-895c-c1ecfd2a1cd0"
       }
     },
     "states": {
@@ -706,7 +719,9 @@
               "autoFillHeight": true,
               "mobileAutoFillHeight": false,
               "mobileRowHeight": 70,
-              "margin": 10
+              "margin": 10,
+              "outerMargin": true,
+              "layoutType": "default"
             }
           }
         }
@@ -726,14 +741,20 @@
               "14a19183-f0b2-d6be-0f62-9863f0a51111": {
                 "sizeX": 18,
                 "sizeY": 6,
-                "row": 0,
+                "row": 2,
                 "col": 6
               },
               "07f49fd5-a73b-d74c-c220-362c20af81f4": {
                 "sizeX": 18,
                 "sizeY": 6,
-                "row": 6,
+                "row": 8,
                 "col": 6
+              },
+              "975ca8ca-dc8a-8832-895c-c1ecfd2a1cd0": {
+                "sizeX": 9,
+                "sizeY": 2,
+                "row": 0,
+                "col": 10
               }
             },
             "gridSettings": {
@@ -744,7 +765,9 @@
               "autoFillHeight": true,
               "mobileAutoFillHeight": false,
               "mobileRowHeight": 70,
-              "margin": 10
+              "margin": 10,
+              "outerMargin": true,
+              "layoutType": "default"
             }
           }
         }
@@ -757,9 +780,9 @@
         "filter": {
           "type": "deviceType",
           "resolveMultiple": true,
-          "deviceType": "cold-unit",
           "deviceNameFilter": "",
           "deviceTypes": [
+            "cold-unit",
             "cold-unit"
           ]
         }
@@ -776,13 +799,14 @@
       }
     },
     "timewindow": {
+      "selectedTab": 0,
       "realtime": {
-        "timewindowMs": 21600000,
-        "interval": 60000
+        "realtimeType": 0,
+        "interval": 60000,
+        "timewindowMs": 21600000
       },
       "aggregation": {
-        "type": "AVG",
-        "limit": 2000
+        "type": "AVG"
       }
     },
     "settings": {
@@ -796,5 +820,5 @@
     },
     "filters": {}
   },
-  "name": "Cold units"
+  "resources": []
 }
