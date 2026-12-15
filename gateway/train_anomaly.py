@@ -11,6 +11,7 @@ evaluation. Deployment is anomaly.score_window() in the running gateway.
 
 import argparse
 import random
+from datetime import datetime
 
 from gateway import anomaly, buffer, serial_reader
 from gateway.app import DEFAULT_DB, DEFAULT_NODES
@@ -29,6 +30,7 @@ def main():
     parser.add_argument("--db", default=str(DEFAULT_DB))
     parser.add_argument("--evaluate", action="store_true")
     parser.add_argument("--faults", type=int, default=10, help="faults of each type")
+    parser.add_argument("--since", help='only use data from this local time, e.g. "2026-12-15 18:45"')
     args = parser.parse_args()
 
     nodes = serial_reader.load_nodes(DEFAULT_NODES)
@@ -37,8 +39,13 @@ def main():
         raise SystemExit(f"{args.device_name} is not in nodes.yaml")
 
     buffer.open_db(args.db)
-    rows = buffer.readings_for(node_id, 0)
-    hours = (rows[-1][0] - rows[0][0]) / 3600 if rows else 0
+    # skip start-up and test sessions: the model should only learn normal running
+    since_ms = 0
+    if args.since:
+        since_ms = datetime.strptime(args.since, "%Y-%m-%d %H:%M").timestamp() * 1000
+    rows = buffer.readings_for(node_id, since_ms)
+    # count logged time only, not the gaps between sessions
+    hours = sum(min(b[0] - a[0], 60) for a, b in zip(rows, rows[1:])) / 3600
     print(f"{len(rows)} readings, {hours:.1f} hours")
     if hours < 2:
         raise SystemExit("need at least a couple of hours of normal data")
