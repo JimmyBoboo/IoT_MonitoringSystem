@@ -10,7 +10,7 @@ Restaurants lose stock when a fridge fails or a door is left open, and the failu
 
 ## Architecture
 
-The system uses the IoT gateway model. Telemetry and commands only travel over ESP-NOW between the nodes and the receiver. The gateway is the only MQTT client that talks to CoreIOT. Each node also joins the router on a fixed WiFi channel, but only for its own web page (T07) and OTA download (T14). If the router is down, the node still has its own access point on the same channel.
+The system uses the IoT gateway model. Telemetry and commands only travel over ESP-NOW between the nodes and the receiver. The gateway is the only MQTT client that talks to CoreIOT. Each node also joins the router on a fixed WiFi channel, but only for its own web page (T07) and OTA download (T14, tried but TC8 failed). If the router is down, the node still has its own access point on the same channel.
 
 ```text
 fridge-1 ──ESP-NOW──┐
@@ -35,11 +35,11 @@ CoreIOT shared attributes (`temp_max`, `temp_delay_s`, `door_max_s`) are the onl
 
 | Layer | What is there | Elements |
 | --- | --- | --- |
-| Sensor | SHT30 and reed switch on each node, local LED alarm | FR1, FR12 |
+| Sensor | SHT30 and a simulated door contact on each node, local LED alarm | FR1, FR12 |
 | Communication | Encrypted ESP-NOW, USB serial, MQTT, WiFi for the node page and OTA | T06, T07 |
 | Gateway | Serial reader, CoreIOT client, command router, SQLite buffer, liveness, local panel, event page | T08, T10, N06 |
 | AI | Isolation Forest per cold unit on the gateway, z-score baseline | T09 |
-| Cloud | CoreIOT device profile, dashboards, RuleChain, Telegram, OTA packages | T11, T12, T13, T14 |
+| Cloud | CoreIOT device profile, dashboards, RuleChain, Telegram, OTA packages | T11, T12, T13 (T14 tried, TC8 failed) |
 
 More detail: [docs/architecture.md](docs/architecture.md).
 
@@ -76,25 +76,30 @@ Full step-by-step guide: [docs/setup.md](docs/setup.md). The short version:
    - Node page: join the WiFi `ColdNode-1` (or `ColdNode-2`) and open http://192.168.4.1. Changing `temp_max` needs the PIN.
    - CoreIOT: import `coreiot/dashboard/cold_units_dashboard.json` and the rule chain in `coreiot/rulechain/`.
 
-4. **AI model**, after the gateway has logged some hours of normal data:
+4. **AI model.** The trained models are in `gateway/models/` and load when the gateway starts. To train again, after the gateway has logged some hours of normal data (use `--since` so start-up and test data are left out):
 
    ```bash
-   .venv/bin/python -m gateway.train_anomaly fridge-1             # train and save the model
-   .venv/bin/python -m gateway.train_anomaly fridge-1 --evaluate  # TC10: AI vs z-score
+   .venv/bin/python -m gateway.train_anomaly fridge-1 --since "2026-12-15 18:45"             # train and save the model
+   .venv/bin/python -m gateway.train_anomaly fridge-1 --since "2026-12-15 18:45" --evaluate  # TC10: AI vs z-score
    ```
 
 ## Test results
 
-Real hardware, 8–9 December 2026 (TC10 on 16 December). Details in [docs/tests/member-b-tests.md](docs/tests/member-b-tests.md) and [docs/tests/member-a-tests.md](docs/tests/member-a-tests.md).
+Real hardware, 8–9 and 15–16 December 2026. Details in [docs/tests/member-b-tests.md](docs/tests/member-b-tests.md) and [docs/tests/member-a-tests.md](docs/tests/member-a-tests.md).
 
 | Test | Result |
 | --- | --- |
 | TC1 normal telemetry | Pass. 100 % delivery in a continuous hour (fridge-1 377/377, freezer-1 453/453) |
+| TC2 ESP-NOW range | Pass. 500/500 packets at 1, 5 and 10 m (through a wall) and inside the closed fridge, no retries |
+| TC3 temperature alarm | Pass. Alarm and Telegram 19.3 s after the breach (delay 15 s) |
+| TC4 door alarm (simulated door) | Pass. 20.5 s and 28.8 s (delay 20 s), cleared when closed |
 | TC5 threshold from dashboard | Pass. Node page and panel show the new value in under 2 s |
 | TC6 local control offline | Pass. Panel worked offline, 70 buffered readings uploaded after reconnect |
 | TC7 node web page | Pass. Change from the phone reaches CoreIOT in under 1 s |
-| Door alarm | Pass. Alarm raised and cleared (the LED does not blink for the door alarm) |
+| TC8 OTA | Fail. The download completes, then the node crashes and keeps running build 1 |
+| TC9 node offline | Pass. NodeOffline 90.5 s after the last reading |
 | TC10 AI anomaly | Partly met. Fridge: AI 10/10 unplugged, 8/10 sensor warmed, 0/10 door ajar, same as the z-score baseline; freezer 0/10 for both; 0 false alarms (see the test file) |
+| 24-hour run | 99.87 % (fridge-1) and 99.96 % (freezer-1) delivery to the gateway |
 
 ## Repository layout
 
@@ -108,7 +113,7 @@ coreiot/dashboard/         importable dashboard (T11)
 coreiot/rulechain/         importable "Cold Unit" rule chain and its test
 simulator/serial_sim.py    fake receiver lines for testing without boards
 tools/                     CoreIOT test device, serial logger, TC2 loss analyser
-docs/                      guides, message format, test results, report drafts
+docs/                      guides, message format, test results
 ```
 
 ## Documentation
@@ -121,8 +126,6 @@ docs/                      guides, message format, test results, report drafts
 | [gateway/README.md](gateway/README.md) | Gateway commands and troubleshooting |
 | [docs/coreiot/](docs/coreiot/) | Dashboard, RuleChain and Telegram, OTA |
 | [docs/tests/](docs/tests/) | Test plans and results for both members |
-| [docs/demo/shot-list.md](docs/demo/shot-list.md) | Demo video plan |
-| [docs/report/](docs/report/) | Report drafts |
 
 ## Reused course material
 
