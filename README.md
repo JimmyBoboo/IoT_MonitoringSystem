@@ -85,7 +85,7 @@ Full step-by-step guide: [docs/setup.md](docs/setup.md). The short version:
 
 ## Test results
 
-Real hardware, 8–9 December 2026. Details in [docs/tests/member-b-tests.md](docs/tests/member-b-tests.md) and [docs/tests/member-a-tests.md](docs/tests/member-a-tests.md).
+Real hardware, 8–9 December 2026 (TC10 on 16 December). Details in [docs/tests/member-b-tests.md](docs/tests/member-b-tests.md) and [docs/tests/member-a-tests.md](docs/tests/member-a-tests.md).
 
 | Test | Result |
 | --- | --- |
@@ -94,7 +94,7 @@ Real hardware, 8–9 December 2026. Details in [docs/tests/member-b-tests.md](do
 | TC6 local control offline | Pass. Panel worked offline, 70 buffered readings uploaded after reconnect |
 | TC7 node web page | Pass. Change from the phone reaches CoreIOT in under 1 s |
 | Door alarm | Pass. Alarm raised and cleared (the LED does not blink for the door alarm) |
-| TC10 AI anomaly | Preliminary, too little training data (see the test file) |
+| TC10 AI anomaly | Partly met. Fridge: AI 10/10 unplugged, 8/10 sensor warmed, 0/10 door ajar, same as the z-score baseline; freezer 0/10 for both; 0 false alarms (see the test file) |
 
 ## Repository layout
 

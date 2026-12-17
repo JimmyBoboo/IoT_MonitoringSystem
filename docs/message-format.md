@@ -104,7 +104,7 @@ The binary structs are unchanged: 20 and 12 bytes. Both firmware projects now in
 | `ack` | `{"node_id":1,"type":"ack","cmd_seq":77,"ok":true,"temp_max":5.0,"fw_build":3,"rssi":-58}` | The node handled command `cmd_seq`. `ok:false` = refused (out of range, unknown command; status bit 7). `temp_max` is the value now in use |
 | `config_report` | `{"node_id":1,"type":"config_report","temp_max":4.0,"local_request":true,"seq":1050,"fw_build":3,"rssi":-58}` | `temp_max` was changed **locally** (node web page or console) and CoreIOT has not confirmed it yet. Publish it as client attribute `temp_max_req` only when `local_request` is true. The node repeats it every 5 s for a minute, then every 30 s, until a `set_config` arrives |
 | `cmd_status` | `{"type":"cmd_status","node_id":1,"cmd_seq":77,"delivered":true,"attempts":1}` | Radio-level result of sending a command line. `delivered:false` after 4 attempts. A parse error has `"error"` |
-| `receiver` | `{"type":"receiver","event":"boot","mac":"…","channel":6}`, `"event":"stats"`, `"warning"`, `"unknown_sender"` | Diagnostics. Log them, do not publish |
+| `receiver` | `{"type":"receiver","event":"boot","mac":"…","channel":9}`, `"event":"stats"`, `"warning"`, `"unknown_sender"` | Diagnostics. Log them, do not publish |
 
 When the SHT30 fails, `sensor_ok` is `false` and `temperature` and `humidity` are **`null`** (not 0.0). The gateway should skip null values when publishing telemetry.
 

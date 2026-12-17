@@ -42,7 +42,7 @@ Mặc định reed switch ở GPIO 6 là suy ra từ cách đánh số chân ki�
 
 ## 2. Tạo khóa, điền `secrets.h`, nạp firmware
 
-1. Khóa router 2,4 GHz ở **kênh 6** và ghi lại BSSID (MAC của router).
+1. Khóa router 2,4 GHz ở **kênh 9** và ghi lại BSSID (MAC của router).
 2. Tạo 3 khóa ngẫu nhiên bằng cách chạy lệnh sau 3 lần, lần lượt cho PMK, LMK của node 1 và LMK của node 2:
 
    ```bash
@@ -52,7 +52,7 @@ Mặc định reed switch ở GPIO 6 là suy ra từ cách đánh số chân ki�
 3. Copy file mẫu:
    - `firmware/receiver/include/secrets.h.example` → `secrets.h`
    - `firmware/node/include/secrets.h.example` → `secrets.h`
-4. **Receiver:** điền `WIFI_CHANNEL 6` và `ESPNOW_PMK`, `NODE1_LMK`, `NODE2_LMK`. Nạp bằng `pio run -d firmware/receiver -e receiver -t upload`. Dòng đầu tiên receiver in ra có `"mac":"…"`: đó là `RECEIVER_MAC`.
+4. **Receiver:** điền `WIFI_CHANNEL 9` và `ESPNOW_PMK`, `NODE1_LMK`, `NODE2_LMK`. Nạp bằng `pio run -d firmware/receiver -e receiver -t upload`. Dòng đầu tiên receiver in ra có `"mac":"…"`: đó là `RECEIVER_MAC`.
 5. **Node 1 (fridge):** điền `NODE_ID 1`, SSID/mật khẩu/BSSID của router, `RECEIVER_MAC`, `ESPNOW_PMK`, `ESPNOW_LMK` (bằng `NODE1_LMK`) và `COREIOT_TOKEN` (token **của thiết bị fridge-1**, không phải token gateway). Nạp bằng `pio run -d firmware/node -e node -t upload`. Mở `pio device monitor`, gõ `mac`, rồi chép MAC này vào `NODE1_MAC` của receiver.
 6. Làm tương tự cho node 2 với `NODE_ID 2` và `NODE2_LMK`. Sau đó nạp lại receiver với đủ hai MAC.
 7. Nếu upload không thấy cổng: giữ BOOT, nhấn RESET, thả BOOT rồi upload lại (như Lab 2).

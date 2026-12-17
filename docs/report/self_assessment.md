@@ -14,13 +14,13 @@
 | T06 | ESP-NOW | 1.5 | Yes | 2.3.2, 3.3, 4.2 (TC2) | video mm:ss; Table 4.2; receiver log | A |
 | T07 | On-device web server | 1.0 | Yes | 3.2.2, 4.2 (TC7) | video mm:ss; phone screenshot | B |
 | T08 | IoT Gateway on a PC | 1.0 | Yes | 2.3.3, 3.4 (TC1, TC5) | video mm:ss; gateway log; sub-devices on CoreIOT | B |
-| T09 | AI on the gateway | 1.0 | Yes | 2.3.4, 3.5 (TC10) | notebook; detection results | B |
+| T09 | AI on the gateway | 1.0 | Yes | 2.3.4, 3.5, 4.2 (TC10) | video mm:ss; train_anomaly --evaluate output; AI score chart | B |
 | T10 | Gateway monitoring and control interface | 1.0 | Yes | 3.4 (TC6) | video mm:ss; panel offline | B |
 | T11 | Templates and dashboards | 1.0 | Yes | 3.6.1 | dashboard link; screenshot | B |
 | T12 | RuleChain smart features | 1.0 | Yes | 2.3.5, 3.6.2 (TC3, TC4, TC9, sync) | rule chain screenshot; video mm:ss | A |
 | T13 | Alert notifications on threshold | 0.5 | Yes | 3.6.2 (TC3, TC4) | Telegram screenshots; video mm:ss | A |
-| T14 | OTA firmware update | 2.0 | Yes | 3.6.3 (TC8) | video mm:ss; fw_state history; serial log | A |
-| T15 | IoT Gateway on CoreIOT synced with local gateway | 2.0 | No (pending lecturer's answer) | — | — | B |
+| T14 | OTA firmware update | 2.0 | No (TC8 failed: node crashes after the download and keeps the old build) | 3.6.3, 4.2 (TC8) | — | A |
+| T15 | IoT Gateway on CoreIOT synced with local gateway | 2.0 | No (not claimed) | — | — | — |
 
 *Table B. Advanced features (maximum 1 point)*
 
@@ -29,9 +29,9 @@
 | N06 | Custom dashboard that detects and records events | 1.0 | Yes | 3.7 | event page screenshot; CSV | B |
 | other N0x | — | — | No | — | — | — |
 
-**Total self-assessed score:** Technology: 10.0 planned → **8**/8 (Member A 5.0, Member B 5.0) – Advanced: **1**/1
+**Total self-assessed score:** Technology: 8.0 claimed → **8**/8 (Member A 3.0, Member B 5.0) – Advanced: **1**/1
 
-If OTA (T14) cannot be shown, the total is 8.0 → still 8/8. If T14 and any other 1.0-point element fail, it is 7.0.
+T14 is not claimed because OTA did not work in TC8. The total is exactly 8.0, so every claimed element needs clear evidence in the video. If one 1.0-point element is not accepted, the total is 7.0.
 
 ---
 

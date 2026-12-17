@@ -15,7 +15,7 @@ The system uses the **IoT Gateway model**. Two sensor nodes send their readings 
 
 | Link | Protocol | Direction | Content |
 | --- | --- | --- | --- |
-| Node → receiver | ESP-NOW, encrypted, channel 6 | both | 20-byte `node_msg_t` up, 12-byte `node_cmd_t` down |
+| Node → receiver | ESP-NOW, encrypted, channel 9 | both | 20-byte `node_msg_t` up, 12-byte `node_cmd_t` down |
 | Receiver ↔ gateway | USB CDC serial, 115200 baud | both | one JSON object per line |
 | Gateway ↔ CoreIOT | MQTT 1883, Gateway API [4] | both | telemetry and client attributes up; shared attributes and RPC down |
 | Node → router → CoreIOT | WiFi + HTTP device API [5] | both | only OTA download and `fw_state` reports (T14) |
@@ -85,7 +85,7 @@ After three failed reads in a row, `sensor_ok` becomes false and the temperature
 
 **Security.** Frames are encrypted with a shared primary key (PMK) and a separate local key (LMK) for each node [2]. The keys are random 128-bit values. The receiver only adds the two node MACs as peers, ignores and reports any other sender, and drops frames addressed to another board. OTA uses HTTPS with the CoreIOT root certificate when it is configured.
 
-**One radio, one channel.** The ESP32-S3 has one radio, so ESP-NOW, the node's access point and its station link must use the same channel. The router is locked to channel 6. Each node joins with a stored channel and BSSID instead of scanning, stops trying after 10 s, and keeps its own access point on channel 6. If the router turns out to be on another channel, the node drops the router link at once rather than lose ESP-NOW.
+**One radio, one channel.** The ESP32-S3 has one radio, so ESP-NOW, the node's access point and its station link must use the same channel. The router is locked to channel 9. Each node joins with a stored channel and BSSID instead of scanning, stops trying after 10 s, and keeps its own access point on channel 9. If the router turns out to be on another channel, the node drops the router link at once rather than lose ESP-NOW.
 
 **Serial line and MQTT.** The receiver writes one JSON object per line, and the gateway publishes it with the ThingsBoard Gateway MQTT API (`v1/gateway/connect`, `…/telemetry`, `…/attributes`, `…/rpc`) [4]. Message formats are listed in `docs/message-format.md`.
 
@@ -164,4 +164,4 @@ A bot created with @BotFather receives a token. CoreIOT's REST API Call node pos
 | 5 | On-board LED (GPIO 48), optional active buzzer | GPIO | 2 | Local alarm (F12) |
 | 6 | 5 V USB power adapter | USB | 2 | Node power (no battery in scope) |
 | 7 | PC (or Raspberry Pi) | USB, Ethernet/WiFi | 1 | IoT gateway, local panel, AI |
-| 8 | WiFi router locked to channel 6 | WiFi | 1 | Internet for the gateway; node web page and OTA |
+| 8 | WiFi router locked to channel 9 | WiFi | 1 | Internet for the gateway; node web page and OTA |

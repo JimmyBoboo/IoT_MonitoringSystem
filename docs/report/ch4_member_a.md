@@ -8,7 +8,7 @@
 
 - Two YoloUNO nodes on 5 V adapters, at a refrigerator (`fridge-1`) and a freezer (`freezer-1`), boards outside, SHT30 inside.
 - Receiver on the gateway PC by USB.
-- Router locked to channel 6.
+- Router locked to channel 9.
 - CoreIOT cloud (`app.coreiot.io`), Telegram on a phone.
 - Demo delays `temp_delay_s` = 15 s and `door_max_s` = 20 s; operating values would be 300 s and 120 s.
 

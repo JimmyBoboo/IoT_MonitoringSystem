@@ -83,7 +83,7 @@ The line formatter and command parser are kept free of Arduino calls (`receiver_
 
 **Retries.** `espnow_link_send()` sends, waits up to 100 ms for the MAC-layer result, and retries up to 3 times with a 15–35 ms back-off. The send-status counters (`ok`, `failed`, `retries`) are shown by `status` and on the web page.
 
-**Channel lock.** All three boards and the router use channel 6. `WiFi.begin(ssid, pass, 6, bssid)` joins without a full scan. A 10 s connection timeout switches the node to AP-only mode and re-locks the channel (Lab 4 state machine), with a retry every 5 minutes.
+**Channel lock.** All three boards and the router use channel 9. `WiFi.begin(ssid, pass, WIFI_CHANNEL, bssid)` joins without a full scan. A 10 s connection timeout switches the node to AP-only mode and re-locks the channel (Lab 4 state machine), with a retry every 5 minutes.
 
 `[Table 3.x. TC2 results, from Chapter 4]`
 

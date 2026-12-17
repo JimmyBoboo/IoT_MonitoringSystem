@@ -13,7 +13,7 @@ These use mocks of the Arduino/ESP-IDF APIs, so they prove the firmware's own lo
 
 ## 1. Bring-up order (first hardware session, about 1 hour)
 
-1. Lock the router to channel 6. Note its BSSID, the MAC printed on its label or shown in the admin page. Make three random keys (PMK, LMK for node 1, LMK for node 2), each with `python -c "import secrets; print(secrets.token_hex(16))"`.
+1. Lock the router to channel 9. Note its BSSID, the MAC printed on its label or shown in the admin page. Make three random keys (PMK, LMK for node 1, LMK for node 2), each with `python -c "import secrets; print(secrets.token_hex(16))"`.
 2. **Receiver:** copy `secrets.h.example` to `secrets.h` (MACs can stay zero for now), then `pio run -e receiver -t upload`. The boot line shows `"mac":"…"`: put it in both nodes' `RECEIVER_MAC`.
 3. **Node 1:** `secrets.h` with `NODE_ID 1`, then `pio run -e node -t upload` and `pio device monitor`. Type `mac`, and put the MAC in the receiver's `NODE1_MAC`.
 4. Repeat for node 2, then reflash the receiver with both MACs.
